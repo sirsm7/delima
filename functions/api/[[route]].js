@@ -1,14 +1,16 @@
 export async function onRequest(context) {
     const { request, env } = context;
+    const incomingUrl = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
         return new Response(null, {
             status: 204,
             headers: {
-                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Origin': incomingUrl.origin || '*',
                 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-                'Access-Control-Allow-Headers': 'Content-Type, Authorization, apikey, Prefer, Range, x-client-info, Accept-Profile, Content-Profile',
-                'Access-Control-Max-Age': '86400'
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, apikey, Prefer, Range, x-client-info, x-supabase-api-version, Accept-Profile, Content-Profile',
+                'Access-Control-Max-Age': '86400',
+                'Cache-Control': 'no-store'
             }
         });
     }
@@ -30,8 +32,34 @@ export async function onRequest(context) {
     }
 
     try {
-        const incomingUrl = new URL(request.url);
         const targetPath = incomingUrl.pathname.replace(/^\/api/, '');
+        const normalizedPath = targetPath.toLowerCase();
+        const blockedPiiPaths = [
+            '/rest/v1/delima_salinan_admin',
+            '/rest/v1/rpc/delima_cari_pengguna_sekolah',
+            '/rest/v1/rpc/delima_cari_pengguna_global',
+            '/rest/v1/rpc/delima_eksport_pengguna_sekolah'
+        ];
+
+        const isBlockedPiiPath = blockedPiiPaths.some(
+            (blocked) => normalizedPath === blocked || normalizedPath.startsWith(`${blocked}/`)
+        );
+
+        if (isBlockedPiiPath) {
+            return new Response(JSON.stringify({
+                success: false,
+                error: 'Akses terus ke titik tamat data peribadi tidak dibenarkan. Sila gunakan /api/lookup dengan pengesahan Turnstile.'
+            }), {
+                status: 403,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-store',
+                    'Access-Control-Allow-Origin': incomingUrl.origin || '*',
+                    'Access-Control-Allow-Credentials': 'true'
+                }
+            });
+        }
+
         const cleanBaseUrl = supabaseUrl.replace(/\/+$/, '');
         const targetUrl = new URL(`${cleanBaseUrl}${targetPath}${incomingUrl.search}`);
 
@@ -41,9 +69,11 @@ export async function onRequest(context) {
 
         const isWebSocket = request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
         const forwardHeaders = new Headers(request.headers);
+        const incomingAuth = request.headers.get('Authorization') || '';
+        const isProxyPlaceholder = !incomingAuth || incomingAuth.includes('cloudflare-proxy-managed');
 
         forwardHeaders.set('apikey', supabaseAnonKey);
-        forwardHeaders.set('Authorization', `Bearer ${supabaseAnonKey}`);
+        forwardHeaders.set('Authorization', isProxyPlaceholder ? `Bearer ${supabaseAnonKey}` : incomingAuth);
         forwardHeaders.delete('host');
 
         const init = {

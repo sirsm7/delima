@@ -1,30 +1,45 @@
-const targetSchema = (window.APP_CONFIG && APP_CONFIG.SUPABASE_SCHEMA)
-    ? APP_CONFIG.SUPABASE_SCHEMA
-    : 'delima_data';
+let supabaseClientInstance = null;
 
-const supabaseClient = supabase.createClient(
-    APP_CONFIG.SUPABASE_URL,
-    APP_CONFIG.SUPABASE_ANON_KEY,
-    {
-        db: {
-            schema: targetSchema
-        },
-        auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-            detectSessionInUrl: false
-        }
+async function getSupabaseClient() {
+    if (supabaseClientInstance) {
+        return supabaseClientInstance;
     }
-);
 
-window.supabaseClient = supabaseClient;
+    if (window.ENV_READY && typeof window.ENV_READY.then === 'function') {
+        await window.ENV_READY;
+    }
+
+    const envCfg = window.__ENV || window.APP_CONFIG || {};
+    const targetSchema = envCfg.SUPABASE_SCHEMA || 'delima_data';
+
+    supabaseClientInstance = supabase.createClient(
+        envCfg.SUPABASE_URL,
+        envCfg.SUPABASE_ANON_KEY,
+        {
+            db: {
+                schema: targetSchema
+            },
+            auth: {
+                persistSession: false,
+                autoRefreshToken: false,
+                detectSessionInUrl: false
+            }
+        }
+    );
+
+    window.supabaseClient = supabaseClientInstance;
+    API.client = supabaseClientInstance;
+    return supabaseClientInstance;
+}
 
 const API = {
-    client: supabaseClient,
+    client: null,
+    getClient: getSupabaseClient,
 
     async fetchDashboardData(forceRefresh = false) {
-        const storeName = (window.APP_CONFIG && APP_CONFIG.IDB && APP_CONFIG.IDB.STORES)
-            ? APP_CONFIG.IDB.STORES.DASHBOARD_CACHE
+        const envCfg = window.__ENV || window.APP_CONFIG || {};
+        const storeName = (envCfg.IDB && envCfg.IDB.STORES)
+            ? envCfg.IDB.STORES.DASHBOARD_CACHE
             : 'dashboard_cache';
         const cacheKey = 'main_dashboard_data';
 
@@ -44,12 +59,13 @@ const API = {
 
     async fetchFreshDashboardData(storeName, cacheKey) {
         try {
+            const client = await this.getClient();
             const [delimaRes, smpidRes] = await Promise.all([
-                supabaseClient
+                client
                     .from('delima_data_sekolah')
                     .select('*')
                     .order('jumlah_akaun', { ascending: false }),
-                supabaseClient
+                client
                     .from('smpid_sekolah_data')
                     .select('kod_sekolah, daerah')
             ]);
@@ -129,61 +145,64 @@ const API = {
         }
     },
 
-    async searchUsers(kodSekolah, searchQuery) {
+    async postLookup(payload) {
         try {
-            const { data, error } = await supabaseClient
-                .from('delima_salinan_admin')
-                .select('nama_penuh, emel, kategori, status')
-                .eq('kod_sekolah', kodSekolah)
-                .or(`nama_penuh.ilike.%${searchQuery}%,emel.ilike.%${searchQuery}%`)
-                .limit(100);
+            const response = await fetch('/api/lookup', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            });
 
-            if (error) throw error;
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (parseErr) {
+                return {
+                    success: false,
+                    message: 'Respons pelayan carian tidak sah.'
+                };
+            }
 
-            return {
-                success: true,
-                count: data.length,
-                results: data.map(item => ({
-                    nama: item.nama_penuh,
-                    emel: item.emel,
-                    kategori: item.kategori,
-                    status: item.status
-                }))
-            };
+            if (!response.ok || !data || data.success !== true) {
+                return {
+                    success: false,
+                    code: data && data.code ? data.code : '',
+                    message: (data && (data.message || data.error))
+                        ? String(data.message || data.error)
+                        : 'Gagal memproses permintaan carian.'
+                };
+            }
+
+            return data;
         } catch (err) {
             return { success: false, message: err.message };
         }
     },
 
-    async searchUsersGlobal(searchQuery) {
-        try {
-            const { data, error } = await supabaseClient
-                .from('delima_salinan_admin')
-                .select('nama_penuh, emel, kategori, status, kod_sekolah')
-                .or(`nama_penuh.ilike.%${searchQuery}%,emel.ilike.%${searchQuery}%`)
-                .limit(15);
-
-            if (error) throw error;
-
-            return {
-                success: true,
-                count: data.length,
-                results: data.map(item => ({
-                    nama: item.nama_penuh,
-                    emel: item.emel,
-                    kategori: item.kategori,
-                    status: item.status,
-                    kod_sekolah: item.kod_sekolah
-                }))
-            };
-        } catch (err) {
-            return { success: false, message: err.message };
-        }
+    async searchUsers(kodSekolah, searchQuery, turnstileToken = '') {
+        return await this.postLookup({
+            action: 'search_school',
+            kodSekolah: kodSekolah,
+            query: searchQuery,
+            turnstileToken: turnstileToken
+        });
     },
 
-    async exportSchoolUsers(kodSekolah, forceRefresh = false) {
-        const storeName = (window.APP_CONFIG && APP_CONFIG.IDB && APP_CONFIG.IDB.STORES)
-            ? APP_CONFIG.IDB.STORES.SCHOOL_USERS
+    async searchUsersGlobal(searchQuery, turnstileToken = '') {
+        return await this.postLookup({
+            action: 'search_global',
+            query: searchQuery,
+            turnstileToken: turnstileToken
+        });
+    },
+
+    async exportSchoolUsers(kodSekolah, forceRefresh = false, turnstileToken = '') {
+        const envCfg = window.__ENV || window.APP_CONFIG || {};
+        const storeName = (envCfg.IDB && envCfg.IDB.STORES)
+            ? envCfg.IDB.STORES.SCHOOL_USERS
             : 'school_users_cache';
 
         if (!forceRefresh && window.IDBCache) {
@@ -191,38 +210,25 @@ const API = {
             if (cached) return cached;
         }
 
-        try {
-            const { data, error } = await supabaseClient
-                .from('delima_salinan_admin')
-                .select('nama_penuh, emel, kategori, status')
-                .eq('kod_sekolah', kodSekolah);
+        const lookupResult = await this.postLookup({
+            action: 'export_school',
+            kodSekolah: kodSekolah,
+            turnstileToken: turnstileToken
+        });
 
-            if (error) throw error;
-
-            const formattedResult = {
-                success: true,
-                count: data.length,
-                results: data.map(item => ({
-                    nama: item.nama_penuh,
-                    emel: item.emel,
-                    kategori: item.kategori,
-                    status: item.status
-                }))
-            };
-
+        if (lookupResult && lookupResult.success) {
             if (window.IDBCache) {
-                await window.IDBCache.set(storeName, kodSekolah, formattedResult);
+                await window.IDBCache.set(storeName, kodSekolah, lookupResult);
             }
-
-            return formattedResult;
-        } catch (err) {
-            if (window.IDBCache) {
-                const fallback = await window.IDBCache.get(storeName, kodSekolah);
-                if (fallback) return fallback;
-            }
-
-            return { success: false, message: err.message };
+            return lookupResult;
         }
+
+        if (window.IDBCache) {
+            const fallback = await window.IDBCache.get(storeName, kodSekolah);
+            if (fallback) return fallback;
+        }
+
+        return lookupResult;
     }
 };
 

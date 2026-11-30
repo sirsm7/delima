@@ -4,14 +4,29 @@ const Realtime = {
     sessionUUID: null,
     presenceCallback: null,
 
-    getTargetSchema() {
-        return (window.APP_CONFIG && APP_CONFIG.SUPABASE_SCHEMA)
-            ? APP_CONFIG.SUPABASE_SCHEMA
-            : 'delima_data';
+    getEnvConfig() {
+        return window.__ENV || window.APP_CONFIG || {};
     },
 
-    initPresence(onPresenceChangeCallback) {
-        const client = window.supabaseClient || (window.API && window.API.client);
+    getTargetSchema() {
+        const envCfg = this.getEnvConfig();
+        return envCfg.SUPABASE_SCHEMA || 'delima_data';
+    },
+
+    async resolveClient() {
+        if (window.ENV_READY && typeof window.ENV_READY.then === 'function') {
+            await window.ENV_READY;
+        }
+
+        if (window.API && typeof window.API.getClient === 'function') {
+            return await window.API.getClient();
+        }
+
+        return window.supabaseClient || (window.API && window.API.client) || null;
+    },
+
+    async initPresence(onPresenceChangeCallback) {
+        const client = await this.resolveClient();
         if (!client) {
             return null;
         }
@@ -25,8 +40,9 @@ const Realtime = {
             this.presenceChannel = null;
         }
 
-        const channelName = (window.APP_CONFIG && window.APP_CONFIG.REALTIME && window.APP_CONFIG.REALTIME.PRESENCE_CHANNEL)
-            ? APP_CONFIG.REALTIME.PRESENCE_CHANNEL
+        const envCfg = this.getEnvConfig();
+        const channelName = (envCfg.REALTIME && envCfg.REALTIME.PRESENCE_CHANNEL)
+            ? envCfg.REALTIME.PRESENCE_CHANNEL
             : 'dashboard-viewers';
 
         if (!this.sessionUUID) {
@@ -59,8 +75,8 @@ const Realtime = {
         return this.presenceChannel;
     },
 
-    initTableSubscription() {
-        const client = window.supabaseClient || (window.API && window.API.client);
+    async initTableSubscription() {
+        const client = await this.resolveClient();
         if (!client) {
             return null;
         }
@@ -70,9 +86,10 @@ const Realtime = {
             this.tableChannel = null;
         }
 
+        const envCfg = this.getEnvConfig();
         const targetSchema = this.getTargetSchema();
-        const tableName = (window.APP_CONFIG && window.APP_CONFIG.REALTIME && window.APP_CONFIG.REALTIME.TABLE_WATCH_SEKOLAH)
-            ? APP_CONFIG.REALTIME.TABLE_WATCH_SEKOLAH
+        const tableName = (envCfg.REALTIME && envCfg.REALTIME.TABLE_WATCH_SEKOLAH)
+            ? envCfg.REALTIME.TABLE_WATCH_SEKOLAH
             : 'delima_data_sekolah';
 
         this.tableChannel = client
@@ -88,51 +105,94 @@ const Realtime = {
     },
 
     async handleTableChange(payload) {
-        if (!payload || !payload.new) return;
+        if (!payload) return;
 
-        const newRecord = payload.new;
-        const kodSekolah = newRecord.kod_sekolah;
-        if (!kodSekolah) return;
-
-        const storeName = (window.APP_CONFIG && APP_CONFIG.IDB && APP_CONFIG.IDB.STORES)
-            ? APP_CONFIG.IDB.STORES.DASHBOARD_CACHE
+        const eventType = (payload.eventType || '').toUpperCase();
+        const envCfg = this.getEnvConfig();
+        const storeName = (envCfg.IDB && envCfg.IDB.STORES)
+            ? envCfg.IDB.STORES.DASHBOARD_CACHE
             : 'dashboard_cache';
         const cacheKey = 'main_dashboard_data';
 
-        if (window.IDBCache) {
-            try {
-                const cachedDashboard = await window.IDBCache.get(storeName, cacheKey);
-                if (cachedDashboard && cachedDashboard.schools) {
-                    const existingIndex = cachedDashboard.schools.findIndex(s => s.kod_sekolah === kodSekolah);
+        if (!window.IDBCache) return;
 
-                    if (existingIndex !== -1) {
-                        const currentRecord = cachedDashboard.schools[existingIndex];
-                        const hasTimestamps = Boolean(currentRecord.last_synced && newRecord.last_synced);
-                        const currentSyncTime = hasTimestamps ? new Date(currentRecord.last_synced).getTime() : 0;
-                        const newSyncTime = hasTimestamps ? new Date(newRecord.last_synced).getTime() : 0;
+        try {
+            const cachedDashboard = await window.IDBCache.get(storeName, cacheKey);
+            if (!cachedDashboard || !Array.isArray(cachedDashboard.schools)) return;
 
-                        if (!hasTimestamps || newSyncTime >= currentSyncTime) {
-                            const preservedDaerah = currentRecord.daerah;
-                            cachedDashboard.schools[existingIndex] = {
-                                ...newRecord,
-                                daerah: newRecord.daerah || preservedDaerah
-                            };
+            if (eventType === 'DELETE') {
+                const oldRecord = payload.old || {};
+                const deletedKod = oldRecord.kod_sekolah;
+                if (!deletedKod) return;
 
-                            this.recalculateCachedTotals(cachedDashboard);
-                            await window.IDBCache.set(storeName, cacheKey, cachedDashboard);
+                const existingIndex = cachedDashboard.schools.findIndex(s => s.kod_sekolah === deletedKod);
+                if (existingIndex === -1) return;
 
-                            window.dispatchEvent(new CustomEvent('delima:school-updated', {
-                                detail: {
-                                    school: cachedDashboard.schools[existingIndex],
-                                    overall: cachedDashboard.overall,
-                                    allSchools: cachedDashboard.schools
-                                }
-                            }));
-                        }
+                cachedDashboard.schools.splice(existingIndex, 1);
+                this.recalculateCachedTotals(cachedDashboard);
+                await window.IDBCache.set(storeName, cacheKey, cachedDashboard);
+
+                window.dispatchEvent(new CustomEvent('delima:school-updated', {
+                    detail: {
+                        eventType: 'DELETE',
+                        school: null,
+                        deletedKodSekolah: deletedKod,
+                        overall: cachedDashboard.overall,
+                        allSchools: cachedDashboard.schools
                     }
-                }
-            } catch (err) {
+                }));
+                return;
             }
+
+            const newRecord = payload.new;
+            if (!newRecord || !newRecord.kod_sekolah) return;
+
+            const kodSekolah = newRecord.kod_sekolah;
+            const existingIndex = cachedDashboard.schools.findIndex(s => s.kod_sekolah === kodSekolah);
+            let updatedSchool = null;
+
+            if (existingIndex !== -1) {
+                const currentRecord = cachedDashboard.schools[existingIndex];
+                const hasTimestamps = Boolean(currentRecord.last_synced && newRecord.last_synced);
+                const currentSyncTime = hasTimestamps ? new Date(currentRecord.last_synced).getTime() : 0;
+                const newSyncTime = hasTimestamps ? new Date(newRecord.last_synced).getTime() : 0;
+
+                if (hasTimestamps && newSyncTime < currentSyncTime) {
+                    return;
+                }
+
+                const preservedDaerah = currentRecord.daerah;
+                updatedSchool = {
+                    ...newRecord,
+                    daerah: (newRecord.daerah && newRecord.daerah.trim() !== '')
+                        ? newRecord.daerah.trim().toUpperCase()
+                        : preservedDaerah
+                };
+                cachedDashboard.schools[existingIndex] = updatedSchool;
+            } else {
+                updatedSchool = {
+                    ...newRecord,
+                    daerah: (newRecord.daerah && newRecord.daerah.trim() !== '')
+                        ? newRecord.daerah.trim().toUpperCase()
+                        : 'TIADA MAKLUMAT DAERAH'
+                };
+                cachedDashboard.schools.push(updatedSchool);
+            }
+
+            cachedDashboard.schools.sort((a, b) => (b.jumlah_akaun || 0) - (a.jumlah_akaun || 0));
+            this.recalculateCachedTotals(cachedDashboard);
+            await window.IDBCache.set(storeName, cacheKey, cachedDashboard);
+
+            window.dispatchEvent(new CustomEvent('delima:school-updated', {
+                detail: {
+                    eventType: eventType || (existingIndex !== -1 ? 'UPDATE' : 'INSERT'),
+                    school: updatedSchool,
+                    deletedKodSekolah: null,
+                    overall: cachedDashboard.overall,
+                    allSchools: cachedDashboard.schools
+                }
+            }));
+        } catch (err) {
         }
     },
 
@@ -190,6 +250,9 @@ window.addEventListener('online', () => {
     }
     if (Realtime.tableChannel && Realtime.tableChannel.state !== 'joined') {
         Realtime.initTableSubscription();
+    }
+    if (window.API && typeof window.API.fetchDashboardData === 'function') {
+        window.API.fetchDashboardData(true);
     }
 });
 

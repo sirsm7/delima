@@ -14,15 +14,145 @@ let activeSchoolCode = null;
 window.currentFilteredSpecificList = [];
 window.currentFilterType = currentFilterType;
 
-/**
- * Utiliti Pembantu Pemformatan Nombor dan Peratusan
- */
 const formatNumber = (num) => new Intl.NumberFormat('ms-MY').format(num || 0);
 const calculatePercentage = (part, total) => total > 0 ? ((part / total) * 100).toFixed(1) : "0.0";
 
-/**
- * Membina Antaramuka Kad Metrik Secara Dinamik (Bebas XSS)
- */
+function showDashboardNotice(message, type = 'info') {
+    if (!message) return;
+
+    let toastEl = document.getElementById('dashboardToastNotice');
+    if (!toastEl) {
+        toastEl = document.createElement('div');
+        toastEl.id = 'dashboardToastNotice';
+        toastEl.setAttribute('role', 'status');
+        toastEl.setAttribute('aria-live', 'polite');
+        document.body.appendChild(toastEl);
+    }
+
+    let colorClass = 'bg-slate-800 text-white border-slate-700';
+    if (type === 'error') {
+        colorClass = 'bg-rose-600 text-white border-rose-500';
+    } else if (type === 'success') {
+        colorClass = 'bg-emerald-600 text-white border-emerald-500';
+    } else if (type === 'warning') {
+        colorClass = 'bg-amber-600 text-white border-amber-500';
+    }
+
+    toastEl.className = `fixed bottom-5 right-5 z-[120] max-w-sm px-4 py-3 rounded-xl shadow-lg border text-xs font-bold tracking-wide transition-all duration-300 ${colorClass}`;
+    toastEl.textContent = message;
+    toastEl.classList.remove('hidden', 'opacity-0');
+
+    if (window.__dashboardToastTimer) {
+        clearTimeout(window.__dashboardToastTimer);
+    }
+
+    window.__dashboardToastTimer = setTimeout(() => {
+        if (toastEl) {
+            toastEl.classList.add('opacity-0');
+            setTimeout(() => {
+                if (toastEl) toastEl.classList.add('hidden');
+            }, 300);
+        }
+    }, 3500);
+}
+
+function promptSchoolTurnstileVerification() {
+    return new Promise((resolve) => {
+        if (!window.TurnstileManager || typeof window.TurnstileManager.renderWidget !== 'function') {
+            resolve({ success: false, message: 'Komponen keselamatan Turnstile belum sedia.' });
+            return;
+        }
+
+        let modal = document.getElementById('schoolTurnstileModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'schoolTurnstileModal';
+            modal.className = 'fixed inset-0 z-[110] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4';
+
+            const card = document.createElement('div');
+            card.className = 'bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 text-center space-y-4';
+
+            const titleEl = document.createElement('h3');
+            titleEl.className = 'text-base font-extrabold text-slate-800';
+            titleEl.textContent = 'Pengesahan Keselamatan Rekod Sekolah';
+            card.appendChild(titleEl);
+
+            const descEl = document.createElement('p');
+            descEl.className = 'text-xs font-medium text-slate-500 leading-relaxed';
+            descEl.textContent = 'Sila lengkapkan pengesahan Cloudflare Turnstile untuk memaparkan atau mengeksport senarai ID pengguna sekolah.';
+            card.appendChild(descEl);
+
+            const widgetWrap = document.createElement('div');
+            widgetWrap.id = 'schoolExportTurnstileContainer';
+            widgetWrap.className = 'flex justify-center items-center min-h-[68px]';
+            card.appendChild(widgetWrap);
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.id = 'btnCancelSchoolTurnstile';
+            cancelBtn.className = 'w-full min-h-[44px] px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors';
+            cancelBtn.textContent = 'Batal';
+            card.appendChild(cancelBtn);
+
+            modal.appendChild(card);
+            document.body.appendChild(modal);
+        }
+
+        const closePrompt = (result) => {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            resolve(result);
+        };
+
+        const cancelBtnEl = document.getElementById('btnCancelSchoolTurnstile');
+        if (cancelBtnEl) {
+            cancelBtnEl.onclick = () => {
+                window.TurnstileManager.reset('schoolExport');
+                closePrompt({ success: false, cancelled: true, message: 'Pengesahan keselamatan dibatalkan.' });
+            };
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        window.TurnstileManager.renderWidget('schoolExport', 'schoolExportTurnstileContainer', (token) => {
+            if (token) {
+                closePrompt({ success: true, token: token });
+            }
+        }).catch((err) => {
+            closePrompt({ success: false, message: err.message || 'Gagal memuat pengesahan Turnstile.' });
+        });
+    });
+}
+
+async function resolveSchoolExportUsers(kodSekolah, forceRefresh = false) {
+    const envCfg = window.__ENV || window.APP_CONFIG || {};
+    const storeName = (envCfg.IDB && envCfg.IDB.STORES)
+        ? envCfg.IDB.STORES.SCHOOL_USERS
+        : 'school_users_cache';
+
+    if (!forceRefresh && window.IDBCache) {
+        const cached = await window.IDBCache.get(storeName, kodSekolah);
+        if (cached && cached.success) {
+            return cached;
+        }
+    }
+
+    const verification = await promptSchoolTurnstileVerification();
+    if (!verification.success) {
+        return {
+            success: false,
+            cancelled: Boolean(verification.cancelled),
+            message: verification.message || 'Pengesahan keselamatan Turnstile diperlukan.'
+        };
+    }
+
+    const response = await API.exportSchoolUsers(kodSekolah, forceRefresh, verification.token);
+    if (window.TurnstileManager) {
+        window.TurnstileManager.reset('schoolExport');
+    }
+    return response;
+}
 function buildMetricsUI(dataObj, containerId) {
     const container = document.getElementById(containerId);
     if (!container || !dataObj) return;
@@ -373,7 +503,13 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
     listContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     try {
-        const response = await API.exportSchoolUsers(kodSekolah);
+        const response = await resolveSchoolExportUsers(kodSekolah);
+
+        if (response && response.cancelled) {
+            listContainer.textContent = '';
+            listContainer.classList.add('hidden');
+            return;
+        }
 
         if (!response.success || !response.results) {
             listContainer.textContent = '';
@@ -537,7 +673,6 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
         listContainer.appendChild(wrapper);
 
     } catch (error) {
-        console.error("Ralat memuat senarai pengguna khusus:", error);
         listContainer.textContent = '';
         const errCard = document.createElement('div');
         errCard.className = 'p-6 bg-red-50 text-red-700 rounded-xl border border-red-200 text-center font-bold text-sm';
@@ -546,12 +681,12 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
     }
 }
 
-/**
- * Eksport CSV Khusus (Sub-senarai Ditapis)
- */
 function exportSpecificUserListCSV(labelTitle, kodSekolah) {
     const data = window.currentFilteredSpecificList;
-    if (!data || data.length === 0) return alert("Tiada data untuk dieksport.");
+    if (!data || data.length === 0) {
+        showDashboardNotice('Tiada data untuk dieksport.', 'warning');
+        return;
+    }
 
     let csvContent = '\uFEFF';
     csvContent += "Nama Penuh,ID DELIMa,Kategori,Status\n";
@@ -576,6 +711,7 @@ function exportSpecificUserListCSV(labelTitle, kodSekolah) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 }
 
 /**
@@ -1038,10 +1174,14 @@ async function handleExportSchoolData(kodSekolah, namaSekolah) {
     if (iconEl) iconEl.outerHTML = spinnerIcon;
 
     try {
-        const response = await API.exportSchoolUsers(kodSekolah);
+        const response = await resolveSchoolExportUsers(kodSekolah);
+
+        if (response && response.cancelled) {
+            return;
+        }
 
         if (!response.success || !response.results || response.results.length === 0) {
-            alert('Tiada rekod pengguna dijumpai untuk dieksport.');
+            showDashboardNotice(response.message || 'Tiada rekod pengguna dijumpai untuk dieksport.', 'warning');
             return;
         }
 
@@ -1070,10 +1210,10 @@ async function handleExportSchoolData(kodSekolah, namaSekolah) {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(url);
 
     } catch (error) {
-        console.error('Ralat mengeksport data CSV:', error);
-        alert('Gagal memuat turun data. Sila cuba sebentar lagi.');
+        showDashboardNotice('Gagal memuat turun data. Sila cuba sebentar lagi.', 'error');
     } finally {
         if (btn) {
             btn.disabled = false;
@@ -1086,24 +1226,52 @@ async function handleExportSchoolData(kodSekolah, namaSekolah) {
     }
 }
 
-/**
- * PENGENDALIAN ACARA MASA NYATA (REALTIME & BACKGROUND SYNC)
- */
 window.addEventListener('delima:school-updated', (event) => {
     const detail = event.detail;
     if (!detail) return;
 
-    // Jika pengguna sedang melihat sekolah spesifik yang baru dikemas kini
+    if (window.globalData && Array.isArray(detail.allSchools)) {
+        window.globalData.schools = detail.allSchools;
+        if (detail.overall) {
+            window.globalData.overall = detail.overall;
+        }
+    }
+
+    if (detail.eventType === 'DELETE' && activeSchoolCode && activeSchoolCode === detail.deletedKodSekolah) {
+        resetToOverallView();
+        showDashboardNotice('Rekod sekolah yang dipaparkan telah dikemas kini oleh penyegerakan pelayan.', 'info');
+    }
+
     if (activeSchoolCode && detail.school && activeSchoolCode === detail.school.kod_sekolah) {
         renderSchoolView(detail.school);
     }
 
-    // Jika pengguna berada pada paparan keseluruhan
-    const overallView = document.getElementById('dashboardOverallView');
-    if (overallView && !overallView.classList.contains('hidden') && detail.overall) {
-        buildMetricsUI(detail.overall, 'overallMetricsContainer');
+    const daerahSelect = document.getElementById('filterDaerah');
+    const selectedDaerah = daerahSelect ? daerahSelect.value : 'SEMUA';
+    const allSchools = (window.globalData && Array.isArray(window.globalData.schools)) ? window.globalData.schools : [];
 
-        if (window.currentFilteredSchools) {
+    if (selectedDaerah === 'SEMUA') {
+        window.currentFilteredSchools = allSchools;
+    } else {
+        window.currentFilteredSchools = allSchools.filter(
+            (s) => s.daerah && s.daerah.trim().toUpperCase() === selectedDaerah
+        );
+    }
+
+    const overallView = document.getElementById('dashboardOverallView');
+    if (overallView && !overallView.classList.contains('hidden')) {
+        const metricsToRender = (selectedDaerah === 'SEMUA' && detail.overall)
+            ? detail.overall
+            : (typeof recalculateOverallMetrics === 'function'
+                ? recalculateOverallMetrics(window.currentFilteredSchools)
+                : detail.overall);
+
+        if (metricsToRender) {
+            buildMetricsUI(metricsToRender, 'overallMetricsContainer');
+        }
+
+        const lbContainer = document.getElementById('leaderboardContainer');
+        if (lbContainer && !lbContainer.classList.contains('hidden') && window.currentFilteredSchools) {
             buildLeaderboardTable(window.currentFilteredSchools, currentFilterType);
         }
     }
@@ -1114,6 +1282,18 @@ window.addEventListener('delima:dashboard-revalidated', (event) => {
     if (!freshData || !freshData.success) return;
 
     window.globalData = freshData;
+    const daerahSelect = document.getElementById('filterDaerah');
+    const selectedDaerah = daerahSelect ? daerahSelect.value : 'SEMUA';
+    const allSchools = Array.isArray(freshData.schools) ? freshData.schools : [];
+
+    if (selectedDaerah === 'SEMUA') {
+        window.currentFilteredSchools = allSchools;
+    } else {
+        window.currentFilteredSchools = allSchools.filter(
+            (s) => s.daerah && s.daerah.trim().toUpperCase() === selectedDaerah
+        );
+    }
+
     const lastUpdatedEl = document.getElementById('lastUpdatedText');
     if (lastUpdatedEl && freshData.timestamp) {
         lastUpdatedEl.textContent = "Data Terkini: " + new Date(freshData.timestamp).toLocaleString('ms-MY');

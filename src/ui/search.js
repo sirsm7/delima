@@ -11,9 +11,106 @@
  * ==========================================
  */
 
-/**
- * Buka modal carian sekolah dengan animasi peralihan
- */
+const TurnstileManager = {
+    widgets: {},
+
+    waitForApi(timeoutMs = 8000) {
+        if (window.turnstile && typeof window.turnstile.render === 'function') {
+            return Promise.resolve(window.turnstile);
+        }
+
+        return new Promise((resolve, reject) => {
+            const startedAt = Date.now();
+            const timer = setInterval(() => {
+                if (window.turnstile && typeof window.turnstile.render === 'function') {
+                    clearInterval(timer);
+                    resolve(window.turnstile);
+                    return;
+                }
+
+                if (Date.now() - startedAt >= timeoutMs) {
+                    clearInterval(timer);
+                    reject(new Error('Skrip keselamatan Cloudflare Turnstile gagal dimuatkan. Sila muat semula halaman.'));
+                }
+            }, 100);
+        });
+    },
+
+    async renderWidget(key, containerId, onTokenCallback = null) {
+        if (window.ENV_READY && typeof window.ENV_READY.then === 'function') {
+            await window.ENV_READY;
+        }
+
+        const envCfg = window.__ENV || window.APP_CONFIG || {};
+        const siteKey = envCfg.TURNSTILE_SITE_KEY || '';
+        if (!siteKey) {
+            throw new Error('Kunci tapak Cloudflare Turnstile tidak dikonfigurasikan.');
+        }
+
+        const container = document.getElementById(containerId);
+        if (!container) {
+            return null;
+        }
+
+        const api = await this.waitForApi();
+        const existing = this.widgets[key];
+
+        if (existing && existing.widgetId !== null) {
+            existing.token = '';
+            existing.onTokenCallback = typeof onTokenCallback === 'function' ? onTokenCallback : existing.onTokenCallback;
+            api.reset(existing.widgetId);
+            return existing.widgetId;
+        }
+
+        container.textContent = '';
+        const entry = {
+            widgetId: null,
+            token: '',
+            containerId: containerId,
+            onTokenCallback: typeof onTokenCallback === 'function' ? onTokenCallback : null
+        };
+        this.widgets[key] = entry;
+
+        entry.widgetId = api.render(container, {
+            sitekey: siteKey,
+            theme: 'light',
+            callback: (token) => {
+                entry.token = token || '';
+                if (typeof entry.onTokenCallback === 'function') {
+                    entry.onTokenCallback(entry.token);
+                }
+            },
+            'expired-callback': () => {
+                entry.token = '';
+            },
+            'error-callback': () => {
+                entry.token = '';
+            }
+        });
+
+        return entry.widgetId;
+    },
+
+    getToken(key) {
+        const entry = this.widgets[key];
+        if (!entry) return '';
+        if (entry.token) return entry.token;
+        if (window.turnstile && entry.widgetId !== null && typeof window.turnstile.getResponse === 'function') {
+            return window.turnstile.getResponse(entry.widgetId) || '';
+        }
+        return '';
+    },
+
+    reset(key) {
+        const entry = this.widgets[key];
+        if (!entry) return;
+        entry.token = '';
+        if (window.turnstile && entry.widgetId !== null && typeof window.turnstile.reset === 'function') {
+            window.turnstile.reset(entry.widgetId);
+        }
+    }
+};
+
 function openSearchModal() {
     const modal = document.getElementById('userSearchModal');
     const modalContent = document.getElementById('userSearchModalContent');
@@ -22,6 +119,10 @@ function openSearchModal() {
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+
+    TurnstileManager.renderWidget('schoolSearch', 'sm_turnstileContainer').catch((err) => {
+        toggleSearchState('error', err.message);
+    });
 
     setTimeout(() => {
         modal.classList.remove('opacity-0');
@@ -46,6 +147,7 @@ function closeSearchModal() {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         if (input) input.value = '';
+        TurnstileManager.reset('schoolSearch');
         toggleSearchState('initial');
     }, 300);
 }
@@ -140,9 +242,16 @@ async function executeUserSearch(e) {
         return;
     }
 
+    const turnstileToken = TurnstileManager.getToken('schoolSearch');
+    if (!turnstileToken) {
+        toggleSearchState('error', 'Sila lengkapkan pengesahan keselamatan Cloudflare Turnstile sebelum membuat carian.');
+        return;
+    }
+
     toggleSearchState('loading');
 
-    const response = await API.searchUsers(activeSchoolCode, query);
+    const response = await API.searchUsers(activeSchoolCode, query, turnstileToken);
+    TurnstileManager.reset('schoolSearch');
 
     if (!response.success) {
         toggleSearchState('error', response.message || 'Ralat memproses carian daripada pelayan Supabase.');
@@ -277,6 +386,10 @@ function openGlobalSearchModal() {
     modal.classList.remove('hidden');
     modal.classList.add('flex');
 
+    TurnstileManager.renderWidget('globalSearch', 'gs_turnstileContainer').catch((err) => {
+        toggleGlobalSearchState('error', err.message);
+    });
+
     setTimeout(() => {
         modal.classList.remove('opacity-0');
         modalContent.classList.remove('scale-95');
@@ -284,9 +397,6 @@ function openGlobalSearchModal() {
     }, 10);
 }
 
-/**
- * Tutup modal carian global
- */
 function closeGlobalSearchModal() {
     const modal = document.getElementById('globalSearchModal');
     const modalContent = document.getElementById('globalSearchModalContent');
@@ -300,6 +410,7 @@ function closeGlobalSearchModal() {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         if (input) input.value = '';
+        TurnstileManager.reset('globalSearch');
         toggleGlobalSearchState('initial');
     }, 300);
 }
@@ -389,9 +500,16 @@ async function executeGlobalSearch(e) {
         return;
     }
 
+    const turnstileToken = TurnstileManager.getToken('globalSearch');
+    if (!turnstileToken) {
+        toggleGlobalSearchState('error', 'Sila lengkapkan pengesahan keselamatan Cloudflare Turnstile sebelum membuat carian global.');
+        return;
+    }
+
     toggleGlobalSearchState('loading');
 
-    const response = await API.searchUsersGlobal(query);
+    const response = await API.searchUsersGlobal(query, turnstileToken);
+    TurnstileManager.reset('globalSearch');
 
     if (!response.success) {
         toggleGlobalSearchState('error', response.message || 'Ralat memproses carian daripada pelayan Supabase.');
@@ -562,43 +680,55 @@ function renderGlobalSearchResults(results) {
 window.copyDataToClipboard = function(text, btnElement) {
     if (!text) return;
 
-    const textArea = document.createElement("textarea");
-    textArea.value = text;
-    textArea.style.position = "fixed";
-    textArea.style.top = "0";
-    textArea.style.left = "0";
-    textArea.style.opacity = "0";
-    document.body.appendChild(textArea);
-    textArea.focus();
-    textArea.select();
-
-    try {
-        const successful = document.execCommand('copy');
-        if (successful && btnElement) {
+    const showCopiedFeedback = () => {
+        if (btnElement) {
             const originalIcon = btnElement.innerHTML;
             btnElement.innerHTML = '<svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
             setTimeout(() => { btnElement.innerHTML = originalIcon; }, 2000);
         }
-    } catch (err) {
-        console.error('Penyalinan data gagal:', err);
-    }
+    };
 
-    document.body.removeChild(textArea);
+    const legacyCopyFallback = () => {
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        textArea.style.position = "fixed";
+        textArea.style.top = "0";
+        textArea.style.left = "0";
+        textArea.style.opacity = "0";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+
+        try {
+            if (document.execCommand('copy')) {
+                showCopiedFeedback();
+            }
+        } catch (err) {
+        }
+
+        document.body.removeChild(textArea);
+    };
+
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text)
+            .then(showCopiedFeedback)
+            .catch(legacyCopyFallback);
+    } else {
+        legacyCopyFallback();
+    }
 };
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Event Listener Modal Spesifik Sekolah
     document.getElementById('btnBukaCarianId')?.addEventListener('click', openSearchModal);
     document.getElementById('btnTutupModal')?.addEventListener('click', closeSearchModal);
     document.getElementById('searchUserForm')?.addEventListener('submit', executeUserSearch);
 
-    // Event Listener Modal Global (Negeri)
     document.getElementById('btnBukaCarianGlobal')?.addEventListener('click', openGlobalSearchModal);
     document.getElementById('btnTutupModalGlobal')?.addEventListener('click', closeGlobalSearchModal);
     document.getElementById('searchGlobalUserForm')?.addEventListener('submit', executeGlobalSearch);
 });
 
-// Pendedahan Fungsi ke Skop Global
+window.TurnstileManager = TurnstileManager;
 window.openSearchModal = openSearchModal;
 window.closeSearchModal = closeSearchModal;
 window.toggleSearchState = toggleSearchState;
