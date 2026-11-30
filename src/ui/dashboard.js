@@ -911,6 +911,8 @@ function buildLeaderboardTable(schools, filterType) {
             daerahSpan.textContent = s.daerah || 'TIADA DAERAH';
             subDiv.appendChild(daerahSpan);
 
+            subDiv.appendChild(document.createTextNode(' \u2022 '));
+
             subDiv.appendChild(document.createTextNode(' • '));
 
             const kodSpan = document.createElement('span');
@@ -966,7 +968,7 @@ function buildLeaderboardTable(schools, filterType) {
  */
 function exportTableToTelegram() {
     if (!currentLeaderboardData || currentLeaderboardData.length === 0) {
-        alert("Tiada data untuk disalin.");
+        showDashboardNotice('Tiada data untuk disalin.', 'warning');
         return;
     }
 
@@ -994,6 +996,21 @@ function exportTableToTelegram() {
     const daerahSelect = document.getElementById('filterDaerah');
     const selectedDaerah = daerahSelect ? daerahSelect.value : 'SEMUA';
     const peringkatText = selectedDaerah === 'SEMUA' ? 'NEGERI MELAKA' : `PPD ${selectedDaerah}`;
+
+    let text = `\uD83D\uDCCA **PRESTASI ID DELIMA**\n`;
+    text += `Kategori: **${filterName}**\n`;
+    text += `Peringkat: **${peringkatText}**\n\n`;
+    text += deskripsiKategori;
+
+    currentLeaderboardData.forEach((s, index) => {
+        let performanceEmoji = '\uD83D\uDD34 ';
+        if (s.percentage >= 80) {
+            performanceEmoji = '\uD83D\uDFE2 ';
+        } else if (s.percentage >= 50) {
+            performanceEmoji = '\uD83D\uDFE1 ';
+        }
+        text += `${index + 1}. ${performanceEmoji}${s.nama_sekolah} - **${s.percentage.toFixed(1)}%**\n`;
+    });
 
     let text = `📊 **PRESTASI ID DELIMA**\n`;
     text += `Kategori: **${filterName}**\n`;
@@ -1033,15 +1050,14 @@ function exportTableToTelegram() {
                 btn.classList.replace('hover:bg-emerald-700', 'hover:bg-blue-700');
             }, 2000);
         } else {
-            alert("Berjaya disalin ke papan keratan!");
+            showDashboardNotice('Berjaya disalin ke papan keratan!', 'success');
         }
     };
 
     if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard.writeText(text)
             .then(handleSuccess)
-            .catch(err => {
-                console.error('Gagal menggunakan Clipboard API:', err);
+            .catch(() => {
                 fallbackCopyTextToClipboard(text, handleSuccess);
             });
     } else {
@@ -1049,9 +1065,6 @@ function exportTableToTelegram() {
     }
 }
 
-/**
- * Utiliti Penyalinan Papan Keratan Fallback
- */
 function fallbackCopyTextToClipboard(text, successCallback) {
     const textArea = document.createElement("textarea");
     textArea.value = text;
@@ -1068,21 +1081,20 @@ function fallbackCopyTextToClipboard(text, successCallback) {
         if (successful && typeof successCallback === 'function') {
             successCallback();
         } else if (!successful) {
-            alert("Gagal menyalin teks. Fungsi tidak disokong pada pelayar ini.");
+            showDashboardNotice('Gagal menyalin teks pada pelayar ini.', 'error');
         }
     } catch (err) {
-        console.error('Penyalinan data gagal:', err);
-        alert("Ralat semasa menyalin. Sila cuba salin secara manual.");
+        showDashboardNotice('Ralat semasa menyalin. Sila cuba secara manual.', 'error');
     }
 
     document.body.removeChild(textArea);
 }
 
-/**
- * Eksport Data Jadual ke Format CSV
- */
 function exportTableToCSV() {
-    if (!currentLeaderboardData || currentLeaderboardData.length === 0) return alert("Tiada data untuk dieksport.");
+    if (!currentLeaderboardData || currentLeaderboardData.length === 0) {
+        showDashboardNotice('Tiada data untuk dieksport.', 'warning');
+        return;
+    }
 
     const filterNamesMap = {
         'keseluruhan': 'Keseluruhan',
@@ -1133,6 +1145,7 @@ function exportTableToCSV() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 }
 
 /**

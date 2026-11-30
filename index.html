@@ -6,13 +6,14 @@
     <title>Papan Pemuka DELIMa JPN</title>
     <link rel="icon" href="https://drive.google.com/thumbnail?id=18VTHEYDgvec8VXeyp53EMi8xB2r796F0&sz=w128" type="image/png">
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/js/tailwind-config.js"></script>
+    <script src="assets/js/tailwind-config.js?v=1"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/style.css?v=1">
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
-<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+<body class="text-slate-800 antialiased min-h-dvh flex flex-col">
 
     <header class="glass-header sticky top-0 z-50 shadow-sm">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
@@ -173,6 +174,7 @@
                         Cari
                     </button>
                 </form>
+                <div id="sm_turnstileContainer" class="mt-4 flex justify-center items-center min-h-[68px]"></div>
             </div>
 
             <div class="flex-grow overflow-y-auto p-0 bg-slate-50 relative" id="sm_resultsContainer">
@@ -236,6 +238,7 @@
                         Cari
                     </button>
                 </form>
+                <div id="gs_turnstileContainer" class="mt-4 flex justify-center items-center min-h-[68px]"></div>
             </div>
 
             <div class="flex-grow overflow-y-auto p-0 bg-slate-50 relative" id="gs_resultsContainer">
@@ -271,12 +274,12 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="src/config/config.js?v=3"></script>
+    <script src="src/config/config.js?v=4"></script>
     <script src="src/api/idb-cache.js?v=3"></script>
-    <script src="src/api/api.js?v=3"></script>
-    <script src="src/api/realtime.js?v=3"></script>
-    <script src="src/ui/dashboard.js?v=2"></script>
-    <script src="src/ui/search.js?v=2"></script>
-    <script src="src/app.js?v=2"></script>
+    <script src="src/api/api.js?v=4"></script>
+    <script src="src/api/realtime.js?v=4"></script>
+    <script src="src/ui/dashboard.js?v=3"></script>
+    <script src="src/ui/search.js?v=3"></script>
+    <script src="src/app.js?v=3"></script>
 </body>
 </html>

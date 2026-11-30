@@ -13,7 +13,10 @@ document.addEventListener('DOMContentLoaded', initApp);
  */
 async function initApp() {
     try {
-        // Tarik data daripada Supabase melalui enjin API (Stale-While-Revalidate & IDB Cache)
+        if (window.ENV_READY && typeof window.ENV_READY.then === 'function') {
+            await window.ENV_READY;
+        }
+
         const response = await API.fetchDashboardData();
 
         if (!response.success) {
@@ -66,8 +69,7 @@ async function initApp() {
         if (appContainer) appContainer.classList.remove('hidden');
 
     } catch (error) {
-        console.error("Ralat Permulaan Aplikasi:", error);
-        displayCriticalError(error.message);
+        displayCriticalError(error && error.message ? error.message : "Gagal memperoleh data daripada pangkalan data Supabase.");
     }
 }
 
@@ -110,6 +112,11 @@ function populateDaerahDropdown(schools) {
     const dropdown = document.getElementById('filterDaerah');
     if (!dropdown || !Array.isArray(schools)) return;
 
+    const previousSelection = dropdown.value || 'SEMUA';
+    while (dropdown.options.length > 1) {
+        dropdown.remove(1);
+    }
+
     const daerahSet = new Set();
 
     schools.forEach(school => {
@@ -130,6 +137,10 @@ function populateDaerahDropdown(schools) {
     });
 
     dropdown.appendChild(fragment);
+
+    if (previousSelection !== 'SEMUA' && daerahSet.has(previousSelection)) {
+        dropdown.value = previousSelection;
+    }
 }
 
 /**
@@ -213,8 +224,17 @@ function setupMainSearchEngine() {
     if (!input || !dropdown) return;
 
     input.addEventListener('input', function(e) {
+        const selectionStart = input.selectionStart;
+        const selectionEnd = input.selectionEnd;
+        const upperValue = input.value.toUpperCase();
+        if (input.value !== upperValue) {
+            input.value = upperValue;
+            if (typeof selectionStart === 'number' && typeof selectionEnd === 'number') {
+                input.setSelectionRange(selectionStart, selectionEnd);
+            }
+        }
+
         const query = e.target.value.toLowerCase().trim();
-        input.value = input.value.toUpperCase();
 
         if (query.length === 0 || !window.currentFilteredSchools) {
             dropdown.classList.add('hidden');
@@ -228,6 +248,12 @@ function setupMainSearchEngine() {
         });
 
         renderAutocompleteDropdown(results, query);
+    });
+
+    input.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            dropdown.classList.add('hidden');
+        }
     });
 
     document.addEventListener('click', function(e) {
