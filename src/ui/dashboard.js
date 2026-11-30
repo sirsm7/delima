@@ -1,16 +1,7 @@
-/**
- * ==============================================================================
- * SENI BINA SISTEM: DASHBOARD HIBRID
- * FAIL: dashboard.js (Logik Pemaparan Antara Muka & Papan Pendahulu)
- * ==============================================================================
- */
-
-// Memori Tempatan Modul (State)
 let currentLeaderboardData = [];
 let currentFilterType = 'keseluruhan';
 let activeSchoolCode = null;
 
-// State tambahan untuk senarai pengguna spesifik
 window.currentFilteredSpecificList = [];
 window.currentFilterType = currentFilterType;
 
@@ -153,6 +144,7 @@ async function resolveSchoolExportUsers(kodSekolah, forceRefresh = false) {
     }
     return response;
 }
+
 function buildMetricsUI(dataObj, containerId) {
     const container = document.getElementById(containerId);
     if (!container || !dataObj) return;
@@ -161,11 +153,9 @@ function buildMetricsUI(dataObj, containerId) {
     const isOverallView = containerId === 'overallMetricsContainer';
     const fragment = document.createDocumentFragment();
 
-    // 1. BARIS KAD METRIK UTAMA (4 KAD)
     const topGrid = document.createElement('div');
     topGrid.className = 'grid grid-cols-1 md:grid-cols-4 gap-4 mb-8';
 
-    // Kad 1: Total Akaun
     const cardTotal = createSummaryMetricCard({
         title: 'Total Akaun',
         value: formatNumber(dataObj.jumlah_akaun),
@@ -177,7 +167,6 @@ function buildMetricsUI(dataObj, containerId) {
         onClick: isOverallView ? () => applyLeaderboardFilter('keseluruhan') : null
     });
 
-    // Kad 2: Aktif Log Masuk
     const pctAktif = calculatePercentage(dataObj.jumlah_aktif, dataObj.jumlah_akaun);
     const cardAktif = createSummaryMetricCard({
         title: 'Aktif Log Masuk',
@@ -189,12 +178,11 @@ function buildMetricsUI(dataObj, containerId) {
         valueColor: 'text-emerald-900',
         tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : 'Klik untuk papar senarai nama ID',
         interactive: true,
-        onClick: isOverallView 
-            ? () => applyLeaderboardFilter('aktif') 
+        onClick: isOverallView
+            ? () => applyLeaderboardFilter('aktif')
             : () => fetchAndRenderSchoolSpecificList(dataObj.kod_sekolah, 'AKTIF', 'Aktif Log Masuk')
     });
 
-    // Kad 3: Tidak Aktif (>90 Hari)
     const pctTidakAktif = calculatePercentage(dataObj.jumlah_tidak_aktif, dataObj.jumlah_akaun);
     const cardTidakAktif = createSummaryMetricCard({
         title: 'Tidak Aktif (>90 Hari)',
@@ -206,12 +194,11 @@ function buildMetricsUI(dataObj, containerId) {
         valueColor: 'text-rose-900',
         tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : 'Klik untuk papar senarai nama ID',
         interactive: true,
-        onClick: isOverallView 
-            ? () => applyLeaderboardFilter('tidak_aktif') 
+        onClick: isOverallView
+            ? () => applyLeaderboardFilter('tidak_aktif')
             : () => fetchAndRenderSchoolSpecificList(dataObj.kod_sekolah, 'TIDAK AKTIF', 'Tidak Aktif (>90 Hari)')
     });
 
-    // Kad 4: Belum Pernah Login
     const pctBelumLogin = calculatePercentage(dataObj.jumlah_belum_login, dataObj.jumlah_akaun);
     const cardBelumLogin = createSummaryMetricCard({
         title: 'Belum Pernah Login',
@@ -223,8 +210,8 @@ function buildMetricsUI(dataObj, containerId) {
         valueColor: 'text-amber-900',
         tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : 'Klik untuk papar senarai nama ID',
         interactive: true,
-        onClick: isOverallView 
-            ? () => applyLeaderboardFilter('belum_login') 
+        onClick: isOverallView
+            ? () => applyLeaderboardFilter('belum_login')
             : () => fetchAndRenderSchoolSpecificList(dataObj.kod_sekolah, 'BELUM LOGIN', 'Belum Pernah Login')
     });
 
@@ -234,7 +221,6 @@ function buildMetricsUI(dataObj, containerId) {
     topGrid.appendChild(cardBelumLogin);
     fragment.appendChild(topGrid);
 
-    // 2. BARIS KAD KATEGORI METRIK (MURID, GURU, SEKOLAH)
     const bottomGrid = document.createElement('div');
     bottomGrid.className = 'grid grid-cols-1 lg:grid-cols-3 gap-6';
 
@@ -285,13 +271,10 @@ function buildMetricsUI(dataObj, containerId) {
     container.appendChild(fragment);
 }
 
-/**
- * Pembina Elemen Kad Metrik Ringkasan Utama
- */
 function createSummaryMetricCard(options) {
     const card = document.createElement('div');
     let classNames = `rounded-xl shadow-sm border p-5 overflow-hidden flex flex-col ${options.borderClass}`;
-    
+
     if (options.interactive) {
         classNames += ' cursor-pointer hover:ring-2 hover:ring-blue-400 hover:shadow-md transition-all duration-200 transform hover:-translate-y-1';
         if (options.onClick) {
@@ -325,9 +308,6 @@ function createSummaryMetricCard(options) {
     return card;
 }
 
-/**
- * Pembina Elemen Kad Kategori Metrik dengan Bar Kemajuan
- */
 function createCategoryMetricCard(options) {
     const card = document.createElement('div');
     let classNames = 'bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col';
@@ -367,9 +347,6 @@ function createCategoryMetricCard(options) {
     return card;
 }
 
-/**
- * Utiliti Penjana Bar Kemajuan (DOM Node Bebas XSS)
- */
 function createProgressRowNode(label, count, total, barColorClass, textColorClass) {
     const percentage = total > 0 ? ((count / total) * 100).toFixed(1) : "0.0";
 
@@ -408,9 +385,6 @@ function createProgressRowNode(label, count, total, barColorClass, textColorClas
     return wrapper;
 }
 
-/**
- * Pengurusan Paparan Spesifik Sekolah
- */
 function renderSchoolView(schoolData) {
     const dropdown = document.getElementById('autocompleteDropdown');
     if (dropdown) dropdown.classList.add('hidden');
@@ -438,7 +412,6 @@ function renderSchoolView(schoolData) {
     const svDaerah = document.getElementById('sv_daerah');
     if (svDaerah) svDaerah.textContent = schoolData.daerah || 'TIADA MAKLUMAT DAERAH';
 
-    // Set semula kontena jadual senarai pengguna (Reset State)
     const listContainer = document.getElementById('schoolUserListContainer');
     if (listContainer) {
         listContainer.textContent = '';
@@ -476,9 +449,6 @@ function resetToOverallView() {
     activeSchoolCode = null;
 }
 
-/**
- * Papar Senarai Pengguna Khusus (Berdasarkan Klik Kad Metrik) - Bebas XSS
- */
 async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTitle) {
     const listContainer = document.getElementById('schoolUserListContainer');
     if (!listContainer) return;
@@ -486,10 +456,9 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
     listContainer.classList.remove('hidden');
     listContainer.textContent = '';
 
-    // Paparkan status memuat data
     const loadingCard = document.createElement('div');
     loadingCard.className = 'flex flex-col items-center justify-center py-10 bg-white rounded-xl shadow-sm border border-slate-200';
-    
+
     const spinner = document.createElement('div');
     spinner.className = 'spinner border-blue-600 border-t-transparent mb-4 w-8 h-8 border-[3px]';
     loadingCard.appendChild(spinner);
@@ -540,7 +509,6 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
             return;
         }
 
-        // Bina kontena utama jadual senarai pengguna
         const wrapper = document.createElement('div');
         wrapper.className = 'bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all duration-300';
 
@@ -579,7 +547,6 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
         topBar.appendChild(actionsDiv);
         wrapper.appendChild(topBar);
 
-        // Bina jadual senarai pengguna dengan DocumentFragment
         const tableContainer = document.createElement('div');
         tableContainer.className = 'max-h-[400px] overflow-y-auto relative';
 
@@ -608,13 +575,11 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
             const tr = document.createElement('tr');
             tr.className = 'hover:bg-blue-50/50 transition-colors border-b border-slate-100 last:border-0 group';
 
-            // Bil
             const tdIndex = document.createElement('td');
             tdIndex.className = 'px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-500';
             tdIndex.textContent = i + 1;
             tr.appendChild(tdIndex);
 
-            // Nama Penuh
             const tdNama = document.createElement('td');
             tdNama.className = 'px-6 py-4';
             const nameEl = document.createElement('div');
@@ -623,7 +588,6 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
             tdNama.appendChild(nameEl);
             tr.appendChild(tdNama);
 
-            // Emel DELIMa + Butang Salin
             const tdEmel = document.createElement('td');
             tdEmel.className = 'px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600';
             const emelRow = document.createElement('div');
@@ -645,7 +609,6 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
             tdEmel.appendChild(emelRow);
             tr.appendChild(tdEmel);
 
-            // Kategori
             const tdKategori = document.createElement('td');
             tdKategori.className = 'px-6 py-4 whitespace-nowrap';
             const catBadge = document.createElement('span');
@@ -654,7 +617,6 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
             tdKategori.appendChild(catBadge);
             tr.appendChild(tdKategori);
 
-            // Status Database
             const tdStatus = document.createElement('td');
             tdStatus.className = 'px-6 py-4 whitespace-nowrap text-right';
             const statSpan = document.createElement('span');
@@ -714,9 +676,6 @@ function exportSpecificUserListCSV(labelTitle, kodSekolah) {
     URL.revokeObjectURL(url);
 }
 
-/**
- * Pengurusan Penapis & Jadual Papan Pendahulu
- */
 function applyLeaderboardFilter(type) {
     if (!window.globalData || !window.globalData.schools) return;
     currentFilterType = type;
@@ -732,9 +691,6 @@ function applyLeaderboardFilter(type) {
     }
 }
 
-/**
- * Membina Jadual Papan Pendahulu Bebas XSS
- */
 function buildLeaderboardTable(schools, filterType) {
     const container = document.getElementById('leaderboardContainer');
     if (!container) return;
@@ -799,7 +755,6 @@ function buildLeaderboardTable(schools, filterType) {
     const wrapper = document.createElement('div');
     wrapper.className = 'bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all duration-300';
 
-    // Header Toolbar
     const topBar = document.createElement('div');
     topBar.className = 'bg-slate-50 px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4';
 
@@ -827,7 +782,6 @@ function buildLeaderboardTable(schools, filterType) {
     countBadge.textContent = `${currentLeaderboardData.length} Data`;
     actionsGroup.appendChild(countBadge);
 
-    // Butang Salin Telegram
     const btnTelegram = document.createElement('button');
     btnTelegram.id = 'btnCopyTelegram';
     btnTelegram.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-blue-700 transition-colors focus:outline-none';
@@ -835,7 +789,6 @@ function buildLeaderboardTable(schools, filterType) {
     btnTelegram.addEventListener('click', exportTableToTelegram);
     actionsGroup.appendChild(btnTelegram);
 
-    // Butang Eksport CSV
     const btnCsv = document.createElement('button');
     btnCsv.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-slate-700 transition-colors focus:outline-none';
     btnCsv.innerHTML = '<svg class="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>Eksport CSV';
@@ -845,7 +798,6 @@ function buildLeaderboardTable(schools, filterType) {
     topBar.appendChild(actionsGroup);
     wrapper.appendChild(topBar);
 
-    // Bahagian Jadual
     const tableContainer = document.createElement('div');
     tableContainer.className = 'max-h-[400px] overflow-y-auto relative';
 
@@ -888,13 +840,11 @@ function buildLeaderboardTable(schools, filterType) {
             tr.className = 'hover:bg-blue-50/50 transition-colors cursor-pointer group';
             tr.addEventListener('click', () => simulateSchoolSearch(s.nama_sekolah));
 
-            // Kedudukan
             const tdRank = document.createElement('td');
             tdRank.className = `px-6 py-4 whitespace-nowrap text-sm ${rankClass}`;
             tdRank.textContent = index + 1;
             tr.appendChild(tdRank);
 
-            // Entiti Sekolah
             const tdSchool = document.createElement('td');
             tdSchool.className = 'px-6 py-4';
 
@@ -913,8 +863,6 @@ function buildLeaderboardTable(schools, filterType) {
 
             subDiv.appendChild(document.createTextNode(' \u2022 '));
 
-            subDiv.appendChild(document.createTextNode(' • '));
-
             const kodSpan = document.createElement('span');
             kodSpan.className = 'uppercase';
             kodSpan.textContent = s.kod_sekolah || '';
@@ -923,19 +871,16 @@ function buildLeaderboardTable(schools, filterType) {
             tdSchool.appendChild(subDiv);
             tr.appendChild(tdSchool);
 
-            // Jumlah ID Terlibat
             const tdTotal = document.createElement('td');
             tdTotal.className = 'px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600';
             tdTotal.textContent = formatNumber(s.mappedTotal);
             tr.appendChild(tdTotal);
 
-            // Metrik
             const tdMetric = document.createElement('td');
             tdMetric.className = 'px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600';
             tdMetric.textContent = formatNumber(s.metricCount);
             tr.appendChild(tdMetric);
 
-            // Peratusan
             const tdPct = document.createElement('td');
             tdPct.className = 'px-6 py-4 whitespace-nowrap text-right';
 
@@ -963,9 +908,6 @@ function buildLeaderboardTable(schools, filterType) {
     container.appendChild(wrapper);
 }
 
-/**
- * Format data Papan Pendahulu ke teks Telegram dan salin ke Clipboard
- */
 function exportTableToTelegram() {
     if (!currentLeaderboardData || currentLeaderboardData.length === 0) {
         showDashboardNotice('Tiada data untuk disalin.', 'warning');
@@ -1008,21 +950,6 @@ function exportTableToTelegram() {
             performanceEmoji = '\uD83D\uDFE2 ';
         } else if (s.percentage >= 50) {
             performanceEmoji = '\uD83D\uDFE1 ';
-        }
-        text += `${index + 1}. ${performanceEmoji}${s.nama_sekolah} - **${s.percentage.toFixed(1)}%**\n`;
-    });
-
-    let text = `📊 **PRESTASI ID DELIMA**\n`;
-    text += `Kategori: **${filterName}**\n`;
-    text += `Peringkat: **${peringkatText}**\n\n`;
-    text += deskripsiKategori;
-
-    currentLeaderboardData.forEach((s, index) => {
-        let performanceEmoji = '🔴 ';
-        if (s.percentage >= 80) {
-            performanceEmoji = '🟢 ';
-        } else if (s.percentage >= 50) {
-            performanceEmoji = '🟡 ';
         }
         text += `${index + 1}. ${performanceEmoji}${s.nama_sekolah} - **${s.percentage.toFixed(1)}%**\n`;
     });
@@ -1148,9 +1075,6 @@ function exportTableToCSV() {
     URL.revokeObjectURL(url);
 }
 
-/**
- * Simulasi Pilihan Carian Sekolah
- */
 function simulateSchoolSearch(schoolName) {
     const input = document.getElementById('searchInput');
     if (!input) return;
@@ -1164,9 +1088,6 @@ function simulateSchoolSearch(schoolName) {
     }, 50);
 }
 
-/**
- * Eksport Penuh Rekod Pengguna Sekolah ke Fail CSV
- */
 async function handleExportSchoolData(kodSekolah, namaSekolah) {
     if (!kodSekolah) return;
 
@@ -1313,7 +1234,6 @@ window.addEventListener('delima:dashboard-revalidated', (event) => {
     }
 });
 
-// Pendedahan Fungsi ke Skop Global
 window.buildMetricsUI = buildMetricsUI;
 window.renderSchoolView = renderSchoolView;
 window.resetToOverallView = resetToOverallView;
