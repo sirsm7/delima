@@ -8,6 +8,107 @@ window.currentFilterType = currentFilterType;
 const formatNumber = (num) => new Intl.NumberFormat('ms-MY').format(num || 0);
 const calculatePercentage = (part, total) => total > 0 ? ((part / total) * 100).toFixed(1) : "0.0";
 
+function createSvgIconNode(svgClass, elements = [], svgAttrs = {}) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', svgClass);
+    svg.setAttribute('viewBox', svgAttrs.viewBox || '0 0 24 24');
+    svg.setAttribute('fill', svgAttrs.fill || 'none');
+    if (svgAttrs.stroke) {
+        svg.setAttribute('stroke', svgAttrs.stroke);
+    }
+    if (svgAttrs.id) {
+        svg.id = svgAttrs.id;
+    }
+
+    elements.forEach((item) => {
+        const el = document.createElementNS(svgNS, item.tag || 'path');
+        Object.entries(item.attrs || {}).forEach(([k, v]) => {
+            el.setAttribute(k, v);
+        });
+        svg.appendChild(el);
+    });
+
+    return svg;
+}
+
+function setTelegramButtonContent(btn, isCopied) {
+    if (!btn) return;
+    btn.textContent = '';
+    if (isCopied) {
+        btn.appendChild(createSvgIconNode(
+            'w-3.5 h-3.5 mr-1.5',
+            [{
+                tag: 'path',
+                attrs: {
+                    'stroke-linecap': 'round',
+                    'stroke-linejoin': 'round',
+                    'stroke-width': '2',
+                    d: 'M5 13l4 4L19 7'
+                }
+            }],
+            { stroke: 'currentColor' }
+        ));
+        btn.appendChild(document.createTextNode('Disalin!'));
+    } else {
+        btn.appendChild(createSvgIconNode(
+            'w-3.5 h-3.5 mr-1.5',
+            [{
+                tag: 'path',
+                attrs: {
+                    d: 'M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.892-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z'
+                }
+            }],
+            { fill: 'currentColor' }
+        ));
+        btn.appendChild(document.createTextNode('Salin Telegram'));
+    }
+}
+
+function createExportDownloadIcon() {
+    return createSvgIconNode(
+        'w-4 h-4 mr-2',
+        [{
+            tag: 'path',
+            attrs: {
+                'stroke-linecap': 'round',
+                'stroke-linejoin': 'round',
+                'stroke-width': '2',
+                d: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4'
+            }
+        }],
+        { id: 'sv_exportIcon', stroke: 'currentColor' }
+    );
+}
+
+function createExportSpinnerIcon() {
+    return createSvgIconNode(
+        'w-4 h-4 mr-2 animate-spin',
+        [
+            {
+                tag: 'circle',
+                attrs: {
+                    class: 'opacity-25',
+                    cx: '12',
+                    cy: '12',
+                    r: '10',
+                    stroke: 'currentColor',
+                    'stroke-width': '4'
+                }
+            },
+            {
+                tag: 'path',
+                attrs: {
+                    class: 'opacity-75',
+                    fill: 'currentColor',
+                    d: 'M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
+                }
+            }
+        ],
+        { id: 'sv_exportIcon' }
+    );
+}
+
 function showDashboardNotice(message, type = 'info') {
     if (!message) return;
 
@@ -602,7 +703,19 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
                 copyBtn.type = 'button';
                 copyBtn.className = 'text-slate-400 hover:text-emerald-600 transition-colors focus:outline-none';
                 copyBtn.title = 'Salin Emel/ID';
-                copyBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>';
+                copyBtn.appendChild(createSvgIconNode(
+                    'w-3.5 h-3.5',
+                    [{
+                        tag: 'path',
+                        attrs: {
+                            'stroke-linecap': 'round',
+                            'stroke-linejoin': 'round',
+                            'stroke-width': '2',
+                            d: 'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z'
+                        }
+                    }],
+                    { stroke: 'currentColor' }
+                ));
                 copyBtn.addEventListener('click', () => copyDataToClipboard(u.emel, copyBtn));
                 emelRow.appendChild(copyBtn);
             }
@@ -785,13 +898,26 @@ function buildLeaderboardTable(schools, filterType) {
     const btnTelegram = document.createElement('button');
     btnTelegram.id = 'btnCopyTelegram';
     btnTelegram.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-blue-700 transition-colors focus:outline-none';
-    btnTelegram.innerHTML = '<svg class="w-3.5 h-3.5 mr-1.5" fill="currentColor" viewBox="0 0 24 24"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.892-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>Salin Telegram';
+    setTelegramButtonContent(btnTelegram, false);
     btnTelegram.addEventListener('click', exportTableToTelegram);
     actionsGroup.appendChild(btnTelegram);
 
     const btnCsv = document.createElement('button');
     btnCsv.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-slate-700 transition-colors focus:outline-none';
-    btnCsv.innerHTML = '<svg class="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>Eksport CSV';
+    btnCsv.appendChild(createSvgIconNode(
+        'w-3.5 h-3.5 mr-1.5',
+        [{
+            tag: 'path',
+            attrs: {
+                'stroke-linecap': 'round',
+                'stroke-linejoin': 'round',
+                'stroke-width': '2',
+                d: 'M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'
+            }
+        }],
+        { stroke: 'currentColor' }
+    ));
+    btnCsv.appendChild(document.createTextNode('Eksport CSV'));
     btnCsv.addEventListener('click', exportTableToCSV);
     actionsGroup.appendChild(btnCsv);
 
@@ -963,16 +1089,15 @@ function exportTableToTelegram() {
     }
 
     const btn = document.getElementById('btnCopyTelegram');
-    const originalContent = btn ? btn.innerHTML : '';
 
     const handleSuccess = () => {
         if (btn) {
-            btn.innerHTML = `<svg class="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Disalin!`;
+            setTelegramButtonContent(btn, true);
             btn.classList.replace('bg-blue-600', 'bg-emerald-600');
             btn.classList.replace('hover:bg-blue-700', 'hover:bg-emerald-700');
 
             setTimeout(() => {
-                btn.innerHTML = originalContent;
+                setTelegramButtonContent(btn, false);
                 btn.classList.replace('bg-emerald-600', 'bg-blue-600');
                 btn.classList.replace('hover:bg-emerald-700', 'hover:bg-blue-700');
             }, 2000);
@@ -1094,18 +1219,16 @@ async function handleExportSchoolData(kodSekolah, namaSekolah) {
     const btn = document.getElementById('sv_exportBtn');
     const textEl = document.getElementById('sv_exportText');
 
-    const originalText = textEl ? textEl.innerText : 'Eksport Data';
-    const originalIcon = '<svg id="sv_exportIcon" class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>';
-    const spinnerIcon = '<svg id="sv_exportIcon" class="w-4 h-4 mr-2 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+    const originalText = textEl ? textEl.textContent : 'Eksport Data';
 
     if (btn) {
         btn.disabled = true;
         btn.classList.add('opacity-75', 'cursor-not-allowed');
     }
-    if (textEl) textEl.innerText = 'Sedang Mengekstrak...';
+    if (textEl) textEl.textContent = 'Sedang Mengekstrak...';
 
     const iconEl = document.getElementById('sv_exportIcon');
-    if (iconEl) iconEl.outerHTML = spinnerIcon;
+    if (iconEl) iconEl.replaceWith(createExportSpinnerIcon());
 
     try {
         const response = await resolveSchoolExportUsers(kodSekolah);
@@ -1153,10 +1276,10 @@ async function handleExportSchoolData(kodSekolah, namaSekolah) {
             btn.disabled = false;
             btn.classList.remove('opacity-75', 'cursor-not-allowed');
         }
-        if (textEl) textEl.innerText = originalText;
+        if (textEl) textEl.textContent = originalText;
 
         const currentIcon = document.getElementById('sv_exportIcon');
-        if (currentIcon) currentIcon.outerHTML = originalIcon;
+        if (currentIcon) currentIcon.replaceWith(createExportDownloadIcon());
     }
 }
 
@@ -1220,17 +1343,48 @@ window.addEventListener('delima:dashboard-revalidated', (event) => {
     const selectedDaerah = daerahSelect ? daerahSelect.value : 'SEMUA';
     const allSchools = Array.isArray(freshData.schools) ? freshData.schools : [];
 
-    if (selectedDaerah === 'SEMUA') {
+    if (typeof populateDaerahDropdown === 'function') {
+        populateDaerahDropdown(allSchools);
+    }
+
+    const effectiveDaerah = daerahSelect ? daerahSelect.value : selectedDaerah;
+    if (effectiveDaerah === 'SEMUA') {
         window.currentFilteredSchools = allSchools;
     } else {
         window.currentFilteredSchools = allSchools.filter(
-            (s) => s.daerah && s.daerah.trim().toUpperCase() === selectedDaerah
+            (s) => s.daerah && s.daerah.trim().toUpperCase() === effectiveDaerah
         );
     }
 
     const lastUpdatedEl = document.getElementById('lastUpdatedText');
     if (lastUpdatedEl && freshData.timestamp) {
         lastUpdatedEl.textContent = "Data Terkini: " + new Date(freshData.timestamp).toLocaleString('ms-MY');
+    }
+
+    if (activeSchoolCode) {
+        const updatedSchool = allSchools.find((s) => s.kod_sekolah === activeSchoolCode);
+        if (updatedSchool) {
+            renderSchoolView(updatedSchool);
+        }
+        return;
+    }
+
+    const overallView = document.getElementById('dashboardOverallView');
+    if (overallView && !overallView.classList.contains('hidden')) {
+        const metricsToRender = (effectiveDaerah === 'SEMUA' && freshData.overall)
+            ? freshData.overall
+            : (typeof recalculateOverallMetrics === 'function'
+                ? recalculateOverallMetrics(window.currentFilteredSchools)
+                : freshData.overall);
+
+        if (metricsToRender) {
+            buildMetricsUI(metricsToRender, 'overallMetricsContainer');
+        }
+
+        const lbContainer = document.getElementById('leaderboardContainer');
+        if (lbContainer && !lbContainer.classList.contains('hidden') && window.currentFilteredSchools) {
+            buildLeaderboardTable(window.currentFilteredSchools, currentFilterType);
+        }
     }
 });
 

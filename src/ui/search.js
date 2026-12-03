@@ -11,6 +11,30 @@
  * ==========================================
  */
 
+function createSearchSvgIcon(svgClass, pathD) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', svgClass);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('viewBox', '0 0 24 24');
+
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('d', pathD);
+    svg.appendChild(path);
+
+    return svg;
+}
+
+function createButtonSpinnerNode() {
+    const spinner = document.createElement('div');
+    spinner.className = 'spinner h-4 w-4 border-2 border-white border-t-transparent mx-auto';
+    return spinner;
+}
+
 const TurnstileManager = {
     widgets: {},
 
@@ -199,7 +223,8 @@ function toggleSearchState(state, errorMsg = '') {
         }
         if (btn) {
             btn.disabled = true;
-            btn.innerHTML = '<div class="spinner h-4 w-4 border-2 border-white border-t-transparent mx-auto"></div>';
+            btn.textContent = '';
+            btn.appendChild(createButtonSpinnerNode());
         }
         if (input) input.disabled = true;
     } else if (state === 'error') {
@@ -323,7 +348,10 @@ function renderSearchResults(results) {
             copyNameBtn.type = 'button';
             copyNameBtn.className = 'text-slate-400 hover:text-blue-600 transition-colors focus:outline-none';
             copyNameBtn.title = 'Salin Nama';
-            copyNameBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>';
+            copyNameBtn.appendChild(createSearchSvgIcon(
+                'w-3.5 h-3.5',
+                'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z'
+            ));
             copyNameBtn.addEventListener('click', () => copyDataToClipboard(user.nama, copyNameBtn));
             nameRow.appendChild(copyNameBtn);
         }
@@ -344,7 +372,10 @@ function renderSearchResults(results) {
             copyEmailBtn.type = 'button';
             copyEmailBtn.className = 'text-slate-400 hover:text-emerald-600 transition-colors focus:outline-none';
             copyEmailBtn.title = 'Salin Emel/ID';
-            copyEmailBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>';
+            copyEmailBtn.appendChild(createSearchSvgIcon(
+                'w-3.5 h-3.5',
+                'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z'
+            ));
             copyEmailBtn.addEventListener('click', () => copyDataToClipboard(user.emel, copyEmailBtn));
             emailRow.appendChild(copyEmailBtn);
         }
@@ -581,7 +612,11 @@ function renderGlobalSearchResults(results) {
             const anomalyBadge = document.createElement('span');
             anomalyBadge.className = 'bg-red-100 text-red-800 text-[9px] font-extrabold px-1.5 py-0.5 rounded border border-red-200 flex items-center gap-1 shadow-sm';
             anomalyBadge.title = 'Potensi Ralat Tagging Pusat (Sila lapor ke JPN)';
-            anomalyBadge.innerHTML = '<svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>RALAT TAG (MURID->GURU)';
+            anomalyBadge.appendChild(createSearchSvgIcon(
+                'w-3 h-3',
+                'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'
+            ));
+            anomalyBadge.appendChild(document.createTextNode('RALAT TAG (MURID->GURU)'));
             metaRow.appendChild(anomalyBadge);
         }
         leftCol.appendChild(metaRow);
@@ -601,7 +636,10 @@ function renderGlobalSearchResults(results) {
             copyNameBtn.type = 'button';
             copyNameBtn.className = 'text-slate-400 hover:text-indigo-600 transition-colors focus:outline-none';
             copyNameBtn.title = 'Salin Nama';
-            copyNameBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>';
+            copyNameBtn.appendChild(createSearchSvgIcon(
+                'w-3.5 h-3.5',
+                'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z'
+            ));
             copyNameBtn.addEventListener('click', () => copyDataToClipboard(user.nama, copyNameBtn));
             nameRow.appendChild(copyNameBtn);
         }
@@ -682,9 +720,13 @@ window.copyDataToClipboard = function(text, btnElement) {
 
     const showCopiedFeedback = () => {
         if (btnElement) {
-            const originalIcon = btnElement.innerHTML;
-            btnElement.innerHTML = '<svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
-            setTimeout(() => { btnElement.innerHTML = originalIcon; }, 2000);
+            const previousNodes = Array.from(btnElement.childNodes).map((node) => node.cloneNode(true));
+            btnElement.textContent = '';
+            btnElement.appendChild(createSearchSvgIcon('w-4 h-4 text-emerald-500', 'M5 13l4 4L19 7'));
+            setTimeout(() => {
+                btnElement.textContent = '';
+                previousNodes.forEach((node) => btnElement.appendChild(node));
+            }, 2000);
         }
     };
 
@@ -726,6 +768,18 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnBukaCarianGlobal')?.addEventListener('click', openGlobalSearchModal);
     document.getElementById('btnTutupModalGlobal')?.addEventListener('click', closeGlobalSearchModal);
     document.getElementById('searchGlobalUserForm')?.addEventListener('submit', executeGlobalSearch);
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const schoolModal = document.getElementById('userSearchModal');
+        if (schoolModal && !schoolModal.classList.contains('hidden')) {
+            closeSearchModal();
+        }
+        const globalModal = document.getElementById('globalSearchModal');
+        if (globalModal && !globalModal.classList.contains('hidden')) {
+            closeGlobalSearchModal();
+        }
+    });
 });
 
 window.TurnstileManager = TurnstileManager;

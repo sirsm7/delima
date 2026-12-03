@@ -348,7 +348,19 @@ function displayCriticalError(message) {
 
     const iconDiv = document.createElement('div');
     iconDiv.className = 'text-red-500 mb-4';
-    iconDiv.innerHTML = '<svg class="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>';
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const errorSvg = document.createElementNS(svgNS, 'svg');
+    errorSvg.setAttribute('class', 'w-16 h-16 mx-auto');
+    errorSvg.setAttribute('fill', 'none');
+    errorSvg.setAttribute('stroke', 'currentColor');
+    errorSvg.setAttribute('viewBox', '0 0 24 24');
+    const errorPath = document.createElementNS(svgNS, 'path');
+    errorPath.setAttribute('stroke-linecap', 'round');
+    errorPath.setAttribute('stroke-linejoin', 'round');
+    errorPath.setAttribute('stroke-width', '2');
+    errorPath.setAttribute('d', 'M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z');
+    errorSvg.appendChild(errorPath);
+    iconDiv.appendChild(errorSvg);
     errorWrapper.appendChild(iconDiv);
 
     const titleEl = document.createElement('h2');

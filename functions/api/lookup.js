@@ -6,7 +6,7 @@ function jsonResponse(payload, status = 200, origin = '') {
 
     if (origin) {
         headers['Access-Control-Allow-Origin'] = origin;
-        headers['Access-Control-Allow-Credentials'] = 'true';
+        headers['Vary'] = 'Origin';
     }
 
     return new Response(JSON.stringify(payload), {
@@ -17,13 +17,24 @@ function jsonResponse(payload, status = 200, origin = '') {
 
 export async function onRequestOptions(context) {
     const incomingUrl = new URL(context.request.url);
+    const allowedOrigin = incomingUrl.origin;
+    const requestOrigin = context.request.headers.get('Origin');
+
+    if (requestOrigin && requestOrigin !== allowedOrigin) {
+        return jsonResponse({
+            success: false,
+            message: 'Asal permintaan (Origin) tidak dibenarkan.'
+        }, 403);
+    }
+
     return new Response(null, {
         status: 204,
         headers: {
-            'Access-Control-Allow-Origin': incomingUrl.origin,
+            'Access-Control-Allow-Origin': allowedOrigin,
             'Access-Control-Allow-Methods': 'POST, OPTIONS',
             'Access-Control-Allow-Headers': 'Content-Type',
             'Access-Control-Max-Age': '86400',
+            'Vary': 'Origin',
             'Cache-Control': 'no-store'
         }
     });
@@ -33,6 +44,14 @@ export async function onRequestPost(context) {
     const { request, env } = context;
     const incomingUrl = new URL(request.url);
     const origin = incomingUrl.origin;
+    const requestOrigin = request.headers.get('Origin');
+
+    if (requestOrigin && requestOrigin !== origin) {
+        return jsonResponse({
+            success: false,
+            message: 'Asal permintaan (Origin) tidak dibenarkan.'
+        }, 403);
+    }
 
     const supabaseUrl = env.SUPABASE_URL ? String(env.SUPABASE_URL).trim().replace(/\/+$/, '') : '';
     const supabaseAnonKey = env.SUPABASE_ANON_KEY ? String(env.SUPABASE_ANON_KEY).trim() : '';
