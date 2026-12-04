@@ -1,5 +1,6 @@
 let currentLeaderboardData = [];
 let currentFilterType = 'keseluruhan';
+let leaderboardSortDirection = 'desc';
 let activeSchoolCode = null;
 let activeSchoolData = null;
 let overallFilterState = { status: null, category: null };
@@ -175,6 +176,7 @@ function handleOverallCategorySelect(categoryKey) {
 function handleOverallResetFilter() {
     overallFilterState = { status: null, category: null };
     currentLeaderboardData = [];
+    leaderboardSortDirection = 'desc';
     syncOverallFilterType();
     refreshOverallMetricsView();
     const lbContainer = document.getElementById('leaderboardContainer');
@@ -182,6 +184,53 @@ function handleOverallResetFilter() {
         lbContainer.classList.add('hidden');
         lbContainer.textContent = '';
     }
+}
+
+function toggleLeaderboardSortDirection() {
+    leaderboardSortDirection = leaderboardSortDirection === 'desc' ? 'asc' : 'desc';
+    if (!window.globalData || !window.globalData.schools) return;
+    const schoolsToRender = window.currentFilteredSchools || window.globalData.schools;
+    buildLeaderboardTable(schoolsToRender, currentFilterType);
+}
+
+function getPercentageIndicatorStyle(percentage, status) {
+    const isInverseStatus = status === 'tidak_aktif' || status === 'belum_login';
+
+    if (isInverseStatus) {
+        if (percentage <= 20) {
+            return {
+                badgeClass: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+                emoji: '\uD83D\uDFE2 '
+            };
+        }
+        if (percentage <= 50) {
+            return {
+                badgeClass: 'bg-amber-50 border-amber-200 text-amber-700',
+                emoji: '\uD83D\uDFE1 '
+            };
+        }
+        return {
+            badgeClass: 'bg-rose-50 border-rose-200 text-rose-700',
+            emoji: '\uD83D\uDD34 '
+        };
+    }
+
+    if (percentage >= 80) {
+        return {
+            badgeClass: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+            emoji: '\uD83D\uDFE2 '
+        };
+    }
+    if (percentage >= 50) {
+        return {
+            badgeClass: 'bg-amber-50 border-amber-200 text-amber-700',
+            emoji: '\uD83D\uDFE1 '
+        };
+    }
+    return {
+        badgeClass: 'bg-rose-50 border-rose-200 text-rose-700',
+        emoji: '\uD83D\uDD34 '
+    };
 }
 
 function handleSchoolStatusSelect(statusKey) {
@@ -1234,7 +1283,12 @@ function buildLeaderboardTable(schools, filterType) {
         }
     });
 
-    currentLeaderboardData = filteredSchools.sort((a, b) => b.percentage - a.percentage);
+    const isAscending = leaderboardSortDirection === 'asc';
+    currentLeaderboardData = filteredSchools.sort((a, b) => {
+        const diff = isAscending ? (a.percentage - b.percentage) : (b.percentage - a.percentage);
+        if (Math.abs(diff) > 1e-9) return diff;
+        return isAscending ? (a.metricCount - b.metricCount) : (b.metricCount - a.metricCount);
+    });
 
     const wrapper = document.createElement('div');
     wrapper.className = 'bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all duration-300';
@@ -1265,6 +1319,31 @@ function buildLeaderboardTable(schools, filterType) {
     countBadge.className = 'inline-flex bg-white text-slate-600 border border-slate-200 text-xs font-bold px-3 py-1.5 rounded uppercase shadow-sm';
     countBadge.textContent = `${currentLeaderboardData.length} Data`;
     actionsGroup.appendChild(countBadge);
+
+    const btnSortToggle = document.createElement('button');
+    btnSortToggle.type = 'button';
+    btnSortToggle.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold rounded uppercase shadow-sm hover:bg-indigo-100 transition-colors focus:outline-none';
+    btnSortToggle.title = isAscending
+        ? 'Susunan semasa: Terendah ke Tertinggi. Klik untuk susun Tertinggi dahulu.'
+        : 'Susunan semasa: Tertinggi ke Terendah. Klik untuk susun Terendah dahulu.';
+    btnSortToggle.appendChild(createSvgIconNode(
+        'w-3.5 h-3.5 mr-1.5',
+        [{
+            tag: 'path',
+            attrs: {
+                'stroke-linecap': 'round',
+                'stroke-linejoin': 'round',
+                'stroke-width': '2',
+                d: isAscending
+                    ? 'M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12'
+                    : 'M3 4h13M3 8h9m-9 4h9m5-4v12m0 0l-4-4m4 4l4-4'
+            }
+        }],
+        { stroke: 'currentColor' }
+    ));
+    btnSortToggle.appendChild(document.createTextNode(isAscending ? 'Susunan: Terendah' : 'Susunan: Tertinggi'));
+    btnSortToggle.addEventListener('click', toggleLeaderboardSortDirection);
+    actionsGroup.appendChild(btnSortToggle);
 
     if (meta.status || meta.category) {
         const btnReset = document.createElement('button');
@@ -1330,8 +1409,17 @@ function buildLeaderboardTable(schools, filterType) {
     const tableCols = ['Ked.', 'Entiti Sekolah', 'Jumlah ID Terlibat', meta.columnName, 'Peratusan'];
     tableCols.forEach((col, cIdx) => {
         const th = document.createElement('th');
-        th.className = `px-6 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 ${cIdx === 4 ? 'text-right' : ''}`;
-        th.textContent = col;
+        if (cIdx === 4) {
+            th.className = 'px-6 py-3 text-[10px] font-bold text-indigo-700 uppercase tracking-wider border-b border-slate-200 text-right cursor-pointer select-none hover:text-indigo-900 transition-colors';
+            th.title = isAscending
+                ? 'Klik untuk susun peratusan tertinggi dahulu'
+                : 'Klik untuk susun peratusan terendah dahulu';
+            th.textContent = `${col} ${isAscending ? '\u2191' : '\u2193'}`;
+            th.addEventListener('click', toggleLeaderboardSortDirection);
+        } else {
+            th.className = 'px-6 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200';
+            th.textContent = col;
+        }
         headerTr.appendChild(th);
     });
     thead.appendChild(headerTr);
@@ -1404,13 +1492,8 @@ function buildLeaderboardTable(schools, filterType) {
             tdPct.className = 'px-6 py-4 whitespace-nowrap text-right';
 
             const pctBadge = document.createElement('span');
-            let colorBadgeClass = 'bg-rose-50 border-rose-200 text-rose-700';
-            if (s.percentage >= 80) {
-                colorBadgeClass = 'bg-emerald-50 border-emerald-200 text-emerald-700';
-            } else if (s.percentage >= 50) {
-                colorBadgeClass = 'bg-amber-50 border-amber-200 text-amber-700';
-            }
-            pctBadge.className = `inline-flex items-center justify-center px-2.5 py-1 text-xs font-bold rounded shadow-sm border ${colorBadgeClass}`;
+            const indicatorStyle = getPercentageIndicatorStyle(s.percentage, meta.status);
+            pctBadge.className = `inline-flex items-center justify-center px-2.5 py-1 text-xs font-bold rounded shadow-sm border ${indicatorStyle.badgeClass}`;
             pctBadge.textContent = `${s.percentage.toFixed(1)}%`;
             tdPct.appendChild(pctBadge);
             tr.appendChild(tdPct);
@@ -1455,13 +1538,8 @@ function exportTableToTelegram() {
     text += deskripsiKategori;
 
     currentLeaderboardData.forEach((s, index) => {
-        let performanceEmoji = '\uD83D\uDD34 ';
-        if (s.percentage >= 80) {
-            performanceEmoji = '\uD83D\uDFE2 ';
-        } else if (s.percentage >= 50) {
-            performanceEmoji = '\uD83D\uDFE1 ';
-        }
-        text += `${index + 1}. ${performanceEmoji}${s.nama_sekolah} - **${s.percentage.toFixed(1)}%**\n`;
+        const indicatorStyle = getPercentageIndicatorStyle(s.percentage, meta.status);
+        text += `${index + 1}. ${indicatorStyle.emoji}${s.nama_sekolah} - **${s.percentage.toFixed(1)}%**\n`;
     });
 
     text += `\n---\n`;
@@ -1761,6 +1839,7 @@ window.fetchAndRenderSchoolSpecificList = fetchAndRenderSchoolSpecificList;
 window.exportSpecificUserListCSV = exportSpecificUserListCSV;
 window.applyLeaderboardFilter = applyLeaderboardFilter;
 window.buildLeaderboardTable = buildLeaderboardTable;
+window.toggleLeaderboardSortDirection = toggleLeaderboardSortDirection;
 window.exportTableToTelegram = exportTableToTelegram;
 window.exportTableToCSV = exportTableToCSV;
 window.simulateSchoolSearch = simulateSchoolSearch;
