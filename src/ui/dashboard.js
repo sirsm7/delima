@@ -1288,7 +1288,7 @@ function buildLeaderboardTable(schools, filterType) {
         actionsGroup.appendChild(btnReset);
     }
 
-    const btnTelegram = document.createElement('button');s
+    const btnTelegram = document.createElement('button');
     btnTelegram.id = 'btnCopyTelegram';
     btnTelegram.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-blue-700 transition-colors focus:outline-none';
     setTelegramButtonContent(btnTelegram, false);
