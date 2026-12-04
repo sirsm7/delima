@@ -1052,6 +1052,14 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
         resetBtn.addEventListener('click', handleSchoolResetFilter);
         actionsDiv.appendChild(resetBtn);
 
+        const btnTelegramSchool = document.createElement('button');
+        btnTelegramSchool.id = 'btnCopySchoolTelegram';
+        btnTelegramSchool.type = 'button';
+        btnTelegramSchool.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-blue-700 transition-colors focus:outline-none';
+        setTelegramButtonContent(btnTelegramSchool, false);
+        btnTelegramSchool.addEventListener('click', () => exportSpecificUserListToTelegram(combinedLabelTitle, kodSekolah, typeFilter));
+        actionsDiv.appendChild(btnTelegramSchool);
+
         const exportBtn = document.createElement('button');
         exportBtn.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-slate-700 transition-colors';
         exportBtn.textContent = 'Eksport CSV';
@@ -1199,6 +1207,76 @@ function exportSpecificUserListCSV(labelTitle, kodSekolah) {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+}
+
+function exportSpecificUserListToTelegram(labelTitle, kodSekolah, typeFilter) {
+    const data = window.currentFilteredSpecificList;
+    if (!data || data.length === 0) {
+        showDashboardNotice('Tiada data untuk disalin.', 'warning');
+        return;
+    }
+
+    const namaSekolah = (activeSchoolData && activeSchoolData.nama_sekolah) ? activeSchoolData.nama_sekolah : kodSekolah;
+    const daerahSekolah = (activeSchoolData && activeSchoolData.daerah) ? activeSchoolData.daerah : '';
+
+    let deskripsiStatus = '';
+    if (typeFilter === 'AKTIF') {
+        deskripsiStatus = '__Penerangan: AKTIF LOG MASUK adalah akaun DELIMa yang ada aktiviti log keluar dan masuk di GMAIL melalui Portal DELIMa 3.0, kurang 90 hari.__\n\n';
+    } else if (typeFilter === 'TIDAK AKTIF') {
+        deskripsiStatus = '__Penerangan: TIDAK AKTIF (>90 HARI) adalah akaun DELIMa yang tiada aktiviti log keluar dan masuk di GMAIL melalui Portal DELIMa 3.0, melebihi 90 hari.__\n\n';
+    } else if (typeFilter === 'BELUM LOGIN') {
+        deskripsiStatus = '__Penerangan: BELUM PERNAH LOGIN adalah akaun DELIMa yang BELUM login ke GMAIL melalui Portal DELIMa 3.0.__\n\n';
+    }
+
+    let text = `\uD83D\uDCCB **SENARAI ID DELIMA SEKOLAH**\n`;
+    text += `Sekolah: **${namaSekolah}** (${kodSekolah})\n`;
+    if (daerahSekolah) {
+        text += `Daerah: **${daerahSekolah}**\n`;
+    }
+    text += `Kategori: **${labelTitle}**\n`;
+    text += `Jumlah Rekod: **${data.length} Akaun**\n\n`;
+    text += deskripsiStatus;
+
+    data.forEach((user, index) => {
+        const namaPengguna = (user.nama || 'TIADA NAMA').trim();
+        const emelPengguna = (user.emel || 'TIADA EMEL').trim();
+        text += `${index + 1}. **${namaPengguna}**\n   ID: \`${emelPengguna}\`\n`;
+    });
+
+    text += `\n---\n`;
+    if (daerahSekolah && daerahSekolah !== 'TIADA MAKLUMAT DAERAH') {
+        text += `__Disediakan melalui Dashboard ID DELIMa (${daerahSekolah})__`;
+    } else {
+        text += `__Disediakan melalui Dashboard ID DELIMa__`;
+    }
+
+    const btn = document.getElementById('btnCopySchoolTelegram');
+
+    const handleSuccess = () => {
+        if (btn) {
+            setTelegramButtonContent(btn, true);
+            btn.classList.replace('bg-blue-600', 'bg-emerald-600');
+            btn.classList.replace('hover:bg-blue-700', 'hover:bg-emerald-700');
+
+            setTimeout(() => {
+                setTelegramButtonContent(btn, false);
+                btn.classList.replace('bg-emerald-600', 'bg-blue-600');
+                btn.classList.replace('hover:bg-emerald-700', 'hover:bg-blue-700');
+            }, 2000);
+        } else {
+            showDashboardNotice('Senarai berjaya disalin ke papan keratan!', 'success');
+        }
+    };
+
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text)
+            .then(handleSuccess)
+            .catch(() => {
+                fallbackCopyTextToClipboard(text, handleSuccess);
+            });
+    } else {
+        fallbackCopyTextToClipboard(text, handleSuccess);
+    }
 }
 
 function applyLeaderboardFilter(type) {
@@ -1837,6 +1915,7 @@ window.renderSchoolView = renderSchoolView;
 window.resetToOverallView = resetToOverallView;
 window.fetchAndRenderSchoolSpecificList = fetchAndRenderSchoolSpecificList;
 window.exportSpecificUserListCSV = exportSpecificUserListCSV;
+window.exportSpecificUserListToTelegram = exportSpecificUserListToTelegram;
 window.applyLeaderboardFilter = applyLeaderboardFilter;
 window.buildLeaderboardTable = buildLeaderboardTable;
 window.toggleLeaderboardSortDirection = toggleLeaderboardSortDirection;
