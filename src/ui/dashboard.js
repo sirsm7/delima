@@ -174,9 +174,14 @@ function handleOverallCategorySelect(categoryKey) {
 
 function handleOverallResetFilter() {
     overallFilterState = { status: null, category: null };
+    currentLeaderboardData = [];
     syncOverallFilterType();
     refreshOverallMetricsView();
-    applyLeaderboardFilter('keseluruhan');
+    const lbContainer = document.getElementById('leaderboardContainer');
+    if (lbContainer) {
+        lbContainer.classList.add('hidden');
+        lbContainer.textContent = '';
+    }
 }
 
 function handleSchoolStatusSelect(statusKey) {
@@ -494,6 +499,8 @@ function buildMetricsUI(dataObj, containerId) {
     const cardTotal = createSummaryMetricCard({
         title: 'Total Akaun',
         value: formatNumber(dataObj.jumlah_akaun),
+        percentage: hasSelectedStatus ? 'Set Semula' : '',
+        badgeClass: 'bg-blue-100 text-blue-700 border border-blue-200',
         borderClass: 'border-l-4 border-l-blue-600 bg-white border-slate-200',
         titleColor: 'text-slate-500',
         valueColor: 'text-slate-800',
@@ -929,8 +936,19 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
 
         if (filtered.length === 0) {
             const emptyBox = document.createElement('div');
-            emptyBox.className = 'p-6 bg-slate-50 text-slate-500 rounded-xl border border-slate-200 text-center font-semibold text-sm';
-            emptyBox.textContent = `Tiada rekod pengguna dijumpai untuk saringan: ${combinedLabelTitle}`;
+            emptyBox.className = 'p-6 bg-slate-50 text-slate-500 rounded-xl border border-slate-200 text-center font-semibold text-sm flex flex-col items-center gap-3';
+
+            const emptyMsg = document.createElement('p');
+            emptyMsg.textContent = `Tiada rekod pengguna dijumpai untuk saringan: ${combinedLabelTitle}`;
+            emptyBox.appendChild(emptyMsg);
+
+            const emptyResetBtn = document.createElement('button');
+            emptyResetBtn.type = 'button';
+            emptyResetBtn.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded uppercase shadow-sm hover:bg-rose-100 transition-colors focus:outline-none';
+            emptyResetBtn.textContent = 'Set Semula Saringan';
+            emptyResetBtn.addEventListener('click', handleSchoolResetFilter);
+            emptyBox.appendChild(emptyResetBtn);
+
             listContainer.appendChild(emptyBox);
             return;
         }
@@ -963,7 +981,27 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
         topBar.appendChild(titleDiv);
 
         const actionsDiv = document.createElement('div');
-        actionsDiv.className = 'flex gap-2 items-center self-end sm:self-auto';
+        actionsDiv.className = 'flex gap-2 items-center self-end sm:self-auto flex-wrap justify-end';
+
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded uppercase shadow-sm hover:bg-rose-100 transition-colors focus:outline-none';
+        resetBtn.appendChild(createSvgIconNode(
+            'w-3.5 h-3.5 mr-1.5',
+            [{
+                tag: 'path',
+                attrs: {
+                    'stroke-linecap': 'round',
+                    'stroke-linejoin': 'round',
+                    'stroke-width': '2',
+                    d: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15'
+                }
+            }],
+            { stroke: 'currentColor' }
+        ));
+        resetBtn.appendChild(document.createTextNode('Set Semula Saringan'));
+        resetBtn.addEventListener('click', handleSchoolResetFilter);
+        actionsDiv.appendChild(resetBtn);
 
         const exportBtn = document.createElement('button');
         exportBtn.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-slate-700 transition-colors';
@@ -1228,7 +1266,29 @@ function buildLeaderboardTable(schools, filterType) {
     countBadge.textContent = `${currentLeaderboardData.length} Data`;
     actionsGroup.appendChild(countBadge);
 
-    const btnTelegram = document.createElement('button');
+    if (meta.status || meta.category) {
+        const btnReset = document.createElement('button');
+        btnReset.type = 'button';
+        btnReset.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded uppercase shadow-sm hover:bg-rose-100 transition-colors focus:outline-none';
+        btnReset.appendChild(createSvgIconNode(
+            'w-3.5 h-3.5 mr-1.5',
+            [{
+                tag: 'path',
+                attrs: {
+                    'stroke-linecap': 'round',
+                    'stroke-linejoin': 'round',
+                    'stroke-width': '2',
+                    d: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15'
+                }
+            }],
+            { stroke: 'currentColor' }
+        ));
+        btnReset.appendChild(document.createTextNode('Set Semula Saringan'));
+        btnReset.addEventListener('click', handleOverallResetFilter);
+        actionsGroup.appendChild(btnReset);
+    }
+
+    const btnTelegram = document.createElement('button');s
     btnTelegram.id = 'btnCopyTelegram';
     btnTelegram.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-blue-700 transition-colors focus:outline-none';
     setTelegramButtonContent(btnTelegram, false);
