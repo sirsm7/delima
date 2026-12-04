@@ -1,9 +1,234 @@
 let currentLeaderboardData = [];
 let currentFilterType = 'keseluruhan';
 let activeSchoolCode = null;
+let activeSchoolData = null;
+let overallFilterState = { status: null, category: null };
+let schoolFilterState = { status: null, category: null };
 
 window.currentFilteredSpecificList = [];
 window.currentFilterType = currentFilterType;
+
+function getStatusLabel(statusKey) {
+    const normalized = String(statusKey || '').toUpperCase();
+    if (normalized === 'AKTIF') return 'Aktif Log Masuk';
+    if (normalized === 'TIDAK_AKTIF' || normalized === 'TIDAK AKTIF') return 'Tidak Aktif (>90 Hari)';
+    if (normalized === 'BELUM_LOGIN' || normalized === 'BELUM LOGIN') return 'Belum Pernah Login';
+    return 'Keseluruhan Akaun';
+}
+
+function getCategoryLabel(categoryKey) {
+    const normalized = String(categoryKey || '').toUpperCase();
+    if (normalized === 'MURID') return 'Akaun Murid';
+    if (normalized === 'GURU') return 'Akaun Guru';
+    if (normalized === 'SEKOLAH') return 'Akaun Sekolah';
+    return 'Semua Kategori';
+}
+
+function syncOverallFilterType() {
+    if (!overallFilterState.status && !overallFilterState.category) {
+        currentFilterType = 'keseluruhan';
+    } else if (overallFilterState.status && !overallFilterState.category) {
+        currentFilterType = overallFilterState.status;
+    } else if (overallFilterState.status && overallFilterState.category) {
+        currentFilterType = `${overallFilterState.status}_${overallFilterState.category}`;
+    } else {
+        currentFilterType = overallFilterState.category;
+    }
+    window.currentFilterType = currentFilterType;
+    return currentFilterType;
+}
+
+function parseLeaderboardFilterState(type) {
+    const raw = String(type || 'keseluruhan').toLowerCase().trim();
+    if (raw === 'keseluruhan') {
+        return { status: null, category: null };
+    }
+    const statuses = ['aktif', 'tidak_aktif', 'belum_login'];
+    const categories = ['murid', 'guru', 'sekolah'];
+    if (statuses.includes(raw)) {
+        return { status: raw, category: null };
+    }
+    if (categories.includes(raw)) {
+        return { status: null, category: raw };
+    }
+    for (const st of statuses) {
+        for (const cat of categories) {
+            if (raw === `${st}_${cat}`) {
+                return { status: st, category: cat };
+            }
+        }
+    }
+    return { status: null, category: null };
+}
+
+function resolveLeaderboardFilterMeta(filterType) {
+    const parsed = parseLeaderboardFilterState(filterType);
+    const status = parsed.status;
+    const category = parsed.category;
+
+    if (!status && !category) {
+        return {
+            status: null,
+            category: null,
+            badgeTitle: 'Keseluruhan Akaun',
+            columnName: 'Pernah Login',
+            fileSlug: 'Keseluruhan'
+        };
+    }
+
+    if (!status && category) {
+        const legacyMap = {
+            murid: { badgeTitle: 'Murid Sahaja', columnName: 'Pernah Login', fileSlug: 'Murid' },
+            guru: { badgeTitle: 'Guru Sahaja', columnName: 'Pernah Login', fileSlug: 'Guru' },
+            sekolah: { badgeTitle: 'Sekolah Sahaja', columnName: 'Pernah Login', fileSlug: 'Sekolah' }
+        };
+        return { status: null, category, ...legacyMap[category] };
+    }
+
+    const statusTitleMap = {
+        aktif: 'Aktif Log Masuk',
+        tidak_aktif: 'Tidak Aktif (>90 Hari)',
+        belum_login: 'Belum Pernah Login'
+    };
+    const statusColMap = {
+        aktif: 'Aktif Login',
+        tidak_aktif: 'Tidak Aktif',
+        belum_login: 'Belum Login'
+    };
+    const statusSlugMap = {
+        aktif: 'Aktif_Log_Masuk',
+        tidak_aktif: 'Tidak_Aktif',
+        belum_login: 'Belum_Login'
+    };
+
+    if (!category) {
+        return {
+            status,
+            category: null,
+            badgeTitle: `${statusTitleMap[status]} (Semua Kategori)`,
+            columnName: statusColMap[status],
+            fileSlug: statusSlugMap[status]
+        };
+    }
+
+    const catTitle = getCategoryLabel(category);
+    const catShort = category.charAt(0).toUpperCase() + category.slice(1);
+    return {
+        status,
+        category,
+        badgeTitle: `${statusTitleMap[status]} \u2022 ${catTitle}`,
+        columnName: `${statusColMap[status]} (${catShort})`,
+        fileSlug: `${statusSlugMap[status]}_${catShort}`
+    };
+}
+
+function refreshOverallMetricsView() {
+    if (!window.globalData) return;
+    const daerahSelect = document.getElementById('filterDaerah');
+    const selectedDaerah = daerahSelect ? daerahSelect.value : 'SEMUA';
+    const schools = window.currentFilteredSchools || window.globalData.schools || [];
+    const metricsToRender = (selectedDaerah === 'SEMUA' && window.globalData.overall)
+        ? window.globalData.overall
+        : (typeof recalculateOverallMetrics === 'function'
+            ? recalculateOverallMetrics(schools)
+            : window.globalData.overall);
+    if (metricsToRender) {
+        buildMetricsUI(metricsToRender, 'overallMetricsContainer');
+    }
+}
+
+function handleOverallStatusSelect(statusKey) {
+    if (overallFilterState.status === statusKey) {
+        overallFilterState = { status: null, category: null };
+        syncOverallFilterType();
+        refreshOverallMetricsView();
+        const lbContainer = document.getElementById('leaderboardContainer');
+        if (lbContainer) {
+            lbContainer.classList.add('hidden');
+            lbContainer.textContent = '';
+        }
+        return;
+    }
+    overallFilterState = {
+        status: statusKey,
+        category: overallFilterState.category
+    };
+    const nextType = syncOverallFilterType();
+    refreshOverallMetricsView();
+    applyLeaderboardFilter(nextType);
+}
+
+function handleOverallCategorySelect(categoryKey) {
+    if (!overallFilterState.status) {
+        showDashboardNotice('Sila pilih kad Status Log Masuk di atas terlebih dahulu.', 'warning');
+        return;
+    }
+    overallFilterState = {
+        status: overallFilterState.status,
+        category: overallFilterState.category === categoryKey ? null : categoryKey
+    };
+    const nextType = syncOverallFilterType();
+    refreshOverallMetricsView();
+    applyLeaderboardFilter(nextType);
+}
+
+function handleOverallResetFilter() {
+    overallFilterState = { status: null, category: null };
+    syncOverallFilterType();
+    refreshOverallMetricsView();
+    applyLeaderboardFilter('keseluruhan');
+}
+
+function handleSchoolStatusSelect(statusKey) {
+    if (!activeSchoolData || !activeSchoolCode) return;
+    if (schoolFilterState.status === statusKey) {
+        handleSchoolResetFilter();
+        return;
+    }
+    schoolFilterState = {
+        status: statusKey,
+        category: schoolFilterState.category
+    };
+    buildMetricsUI(activeSchoolData, 'schoolMetricsContainer');
+    fetchAndRenderSchoolSpecificList(
+        activeSchoolCode,
+        schoolFilterState.status,
+        getStatusLabel(schoolFilterState.status),
+        schoolFilterState.category
+    );
+}
+
+function handleSchoolCategorySelect(categoryKey) {
+    if (!activeSchoolData || !activeSchoolCode) return;
+    if (!schoolFilterState.status) {
+        showDashboardNotice('Sila pilih kad Status Log Masuk di atas terlebih dahulu.', 'warning');
+        return;
+    }
+    schoolFilterState = {
+        status: schoolFilterState.status,
+        category: schoolFilterState.category === categoryKey ? null : categoryKey
+    };
+    buildMetricsUI(activeSchoolData, 'schoolMetricsContainer');
+    fetchAndRenderSchoolSpecificList(
+        activeSchoolCode,
+        schoolFilterState.status,
+        getStatusLabel(schoolFilterState.status),
+        schoolFilterState.category
+    );
+}
+
+function handleSchoolResetFilter() {
+    schoolFilterState = { status: null, category: null };
+    window.currentFilteredSpecificList = [];
+    if (activeSchoolData) {
+        buildMetricsUI(activeSchoolData, 'schoolMetricsContainer');
+    }
+    const listContainer = document.getElementById('schoolUserListContainer');
+    if (listContainer) {
+        listContainer.textContent = '';
+        listContainer.classList.add('hidden');
+    }
+}
 
 const formatNumber = (num) => new Intl.NumberFormat('ms-MY').format(num || 0);
 const calculatePercentage = (part, total) => total > 0 ? ((part / total) * 100).toFixed(1) : "0.0";
@@ -252,6 +477,15 @@ function buildMetricsUI(dataObj, containerId) {
 
     container.textContent = '';
     const isOverallView = containerId === 'overallMetricsContainer';
+    const filterState = isOverallView ? overallFilterState : schoolFilterState;
+    const hasSelectedStatus = Boolean(filterState.status);
+    const aktifKey = isOverallView ? 'aktif' : 'AKTIF';
+    const tidakAktifKey = isOverallView ? 'tidak_aktif' : 'TIDAK AKTIF';
+    const belumLoginKey = isOverallView ? 'belum_login' : 'BELUM LOGIN';
+    const muridKey = isOverallView ? 'murid' : 'MURID';
+    const guruKey = isOverallView ? 'guru' : 'GURU';
+    const sekolahKey = isOverallView ? 'sekolah' : 'SEKOLAH';
+
     const fragment = document.createDocumentFragment();
 
     const topGrid = document.createElement('div');
@@ -263,9 +497,10 @@ function buildMetricsUI(dataObj, containerId) {
         borderClass: 'border-l-4 border-l-blue-600 bg-white border-slate-200',
         titleColor: 'text-slate-500',
         valueColor: 'text-slate-800',
-        tooltip: isOverallView ? 'Klik untuk papar Semua Data' : 'Jumlah Keseluruhan',
-        interactive: isOverallView,
-        onClick: isOverallView ? () => applyLeaderboardFilter('keseluruhan') : null
+        tooltip: isOverallView ? 'Klik untuk set semula saringan & papar Semua Data' : 'Klik untuk set semula saringan sekolah',
+        interactive: true,
+        isSelected: false,
+        onClick: isOverallView ? () => handleOverallResetFilter() : () => handleSchoolResetFilter()
     });
 
     const pctAktif = calculatePercentage(dataObj.jumlah_aktif, dataObj.jumlah_akaun);
@@ -277,11 +512,13 @@ function buildMetricsUI(dataObj, containerId) {
         borderClass: 'bg-emerald-50 border-emerald-100',
         titleColor: 'text-emerald-700',
         valueColor: 'text-emerald-900',
-        tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : 'Klik untuk papar senarai nama ID',
+        tooltip: isOverallView ? 'Langkah 1: Klik untuk tapis status Aktif Log Masuk' : 'Langkah 1: Klik untuk papar senarai Aktif Log Masuk',
         interactive: true,
+        isSelected: filterState.status === aktifKey,
+        selectedRingClass: 'ring-2 ring-emerald-500 shadow-md -translate-y-0.5',
         onClick: isOverallView
-            ? () => applyLeaderboardFilter('aktif')
-            : () => fetchAndRenderSchoolSpecificList(dataObj.kod_sekolah, 'AKTIF', 'Aktif Log Masuk')
+            ? () => handleOverallStatusSelect('aktif')
+            : () => handleSchoolStatusSelect('AKTIF')
     });
 
     const pctTidakAktif = calculatePercentage(dataObj.jumlah_tidak_aktif, dataObj.jumlah_akaun);
@@ -293,11 +530,13 @@ function buildMetricsUI(dataObj, containerId) {
         borderClass: 'bg-rose-50 border-rose-100',
         titleColor: 'text-rose-700',
         valueColor: 'text-rose-900',
-        tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : 'Klik untuk papar senarai nama ID',
+        tooltip: isOverallView ? 'Langkah 1: Klik untuk tapis status Tidak Aktif (>90 Hari)' : 'Langkah 1: Klik untuk papar senarai Tidak Aktif (>90 Hari)',
         interactive: true,
+        isSelected: filterState.status === tidakAktifKey,
+        selectedRingClass: 'ring-2 ring-rose-500 shadow-md -translate-y-0.5',
         onClick: isOverallView
-            ? () => applyLeaderboardFilter('tidak_aktif')
-            : () => fetchAndRenderSchoolSpecificList(dataObj.kod_sekolah, 'TIDAK AKTIF', 'Tidak Aktif (>90 Hari)')
+            ? () => handleOverallStatusSelect('tidak_aktif')
+            : () => handleSchoolStatusSelect('TIDAK AKTIF')
     });
 
     const pctBelumLogin = calculatePercentage(dataObj.jumlah_belum_login, dataObj.jumlah_akaun);
@@ -309,11 +548,13 @@ function buildMetricsUI(dataObj, containerId) {
         borderClass: 'bg-amber-50 border-amber-100',
         titleColor: 'text-amber-700',
         valueColor: 'text-amber-900',
-        tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : 'Klik untuk papar senarai nama ID',
+        tooltip: isOverallView ? 'Langkah 1: Klik untuk tapis status Belum Pernah Login' : 'Langkah 1: Klik untuk papar senarai Belum Pernah Login',
         interactive: true,
+        isSelected: filterState.status === belumLoginKey,
+        selectedRingClass: 'ring-2 ring-amber-500 shadow-md -translate-y-0.5',
         onClick: isOverallView
-            ? () => applyLeaderboardFilter('belum_login')
-            : () => fetchAndRenderSchoolSpecificList(dataObj.kod_sekolah, 'BELUM LOGIN', 'Belum Pernah Login')
+            ? () => handleOverallStatusSelect('belum_login')
+            : () => handleSchoolStatusSelect('BELUM LOGIN')
     });
 
     topGrid.appendChild(cardTotal);
@@ -333,9 +574,13 @@ function buildMetricsUI(dataObj, containerId) {
             { label: 'Tidak Aktif', count: dataObj.murid_tidak_aktif, barColor: 'bg-rose-500', textColor: 'text-rose-700' },
             { label: 'Belum Login', count: dataObj.murid_belum_login, barColor: 'bg-amber-500', textColor: 'text-amber-700' }
         ],
-        interactive: isOverallView,
-        tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : '',
-        onClick: isOverallView ? () => applyLeaderboardFilter('murid') : null
+        interactive: true,
+        locked: !hasSelectedStatus,
+        isSelected: hasSelectedStatus && filterState.category === muridKey,
+        tooltip: hasSelectedStatus
+            ? 'Langkah 2: Klik untuk saring Akaun Murid (klik semula untuk semua kategori)'
+            : 'Terkunci: Sila pilih kad Status Log Masuk di atas terlebih dahulu',
+        onClick: isOverallView ? () => handleOverallCategorySelect('murid') : () => handleSchoolCategorySelect('MURID')
     });
 
     const cardGuru = createCategoryMetricCard({
@@ -346,9 +591,13 @@ function buildMetricsUI(dataObj, containerId) {
             { label: 'Tidak Aktif', count: dataObj.guru_tidak_aktif, barColor: 'bg-rose-500', textColor: 'text-rose-700' },
             { label: 'Belum Login', count: dataObj.guru_belum_login, barColor: 'bg-amber-500', textColor: 'text-amber-700' }
         ],
-        interactive: isOverallView,
-        tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : '',
-        onClick: isOverallView ? () => applyLeaderboardFilter('guru') : null
+        interactive: true,
+        locked: !hasSelectedStatus,
+        isSelected: hasSelectedStatus && filterState.category === guruKey,
+        tooltip: hasSelectedStatus
+            ? 'Langkah 2: Klik untuk saring Akaun Guru (klik semula untuk semua kategori)'
+            : 'Terkunci: Sila pilih kad Status Log Masuk di atas terlebih dahulu',
+        onClick: isOverallView ? () => handleOverallCategorySelect('guru') : () => handleSchoolCategorySelect('GURU')
     });
 
     const cardSekolah = createCategoryMetricCard({
@@ -359,9 +608,13 @@ function buildMetricsUI(dataObj, containerId) {
             { label: 'Tidak Aktif', count: dataObj.sekolah_tidak_aktif, barColor: 'bg-rose-500', textColor: 'text-rose-700' },
             { label: 'Belum Login', count: dataObj.sekolah_belum_login, barColor: 'bg-amber-500', textColor: 'text-amber-700' }
         ],
-        interactive: isOverallView,
-        tooltip: isOverallView ? 'Klik untuk tapis Papan Pendahulu' : '',
-        onClick: isOverallView ? () => applyLeaderboardFilter('sekolah') : null
+        interactive: true,
+        locked: !hasSelectedStatus,
+        isSelected: hasSelectedStatus && filterState.category === sekolahKey,
+        tooltip: hasSelectedStatus
+            ? 'Langkah 2: Klik untuk saring Akaun Sekolah (klik semula untuk semua kategori)'
+            : 'Terkunci: Sila pilih kad Status Log Masuk di atas terlebih dahulu',
+        onClick: isOverallView ? () => handleOverallCategorySelect('sekolah') : () => handleSchoolCategorySelect('SEKOLAH')
     });
 
     bottomGrid.appendChild(cardMurid);
@@ -381,6 +634,9 @@ function createSummaryMetricCard(options) {
         if (options.onClick) {
             card.addEventListener('click', options.onClick);
         }
+        if (options.isSelected) {
+            classNames += ` ${options.selectedRingClass || 'ring-2 ring-blue-500 shadow-md'}`;
+        }
     }
     card.className = classNames;
     if (options.tooltip) card.title = options.tooltip;
@@ -393,11 +649,22 @@ function createSummaryMetricCard(options) {
     titleEl.textContent = options.title;
     headerRow.appendChild(titleEl);
 
-    if (options.percentage) {
-        const badgeEl = document.createElement('span');
-        badgeEl.className = `text-[10px] font-bold px-1.5 py-0.5 rounded ${options.badgeClass}`;
-        badgeEl.textContent = options.percentage;
-        headerRow.appendChild(badgeEl);
+    if (options.percentage || options.isSelected) {
+        const badgesWrap = document.createElement('div');
+        badgesWrap.className = 'flex items-center gap-1';
+        if (options.isSelected) {
+            const activePill = document.createElement('span');
+            activePill.className = 'text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-slate-900 text-white uppercase tracking-wider';
+            activePill.textContent = 'Dipilih';
+            badgesWrap.appendChild(activePill);
+        }
+        if (options.percentage) {
+            const badgeEl = document.createElement('span');
+            badgeEl.className = `text-[10px] font-bold px-1.5 py-0.5 rounded ${options.badgeClass}`;
+            badgeEl.textContent = options.percentage;
+            badgesWrap.appendChild(badgeEl);
+        }
+        headerRow.appendChild(badgesWrap);
     }
     card.appendChild(headerRow);
 
@@ -413,8 +680,18 @@ function createCategoryMetricCard(options) {
     const card = document.createElement('div');
     let classNames = 'bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col';
 
-    if (options.interactive) {
+    if (options.locked) {
+        classNames += ' opacity-60 cursor-not-allowed bg-slate-50/60 select-none transition-all duration-200';
+        card.setAttribute('aria-disabled', 'true');
+        card.addEventListener('click', () => {
+            showDashboardNotice('Sila pilih kad Status Log Masuk di atas terlebih dahulu.', 'warning');
+        });
+    } else if (options.interactive) {
         classNames += ' cursor-pointer hover:ring-2 hover:ring-blue-400 hover:shadow-md transition-all duration-200 transform hover:-translate-y-1';
+        card.setAttribute('aria-disabled', 'false');
+        if (options.isSelected) {
+            classNames += ' ring-2 ring-blue-600 shadow-md -translate-y-0.5 border-blue-300';
+        }
         if (options.onClick) {
             card.addEventListener('click', options.onClick);
         }
@@ -423,17 +700,33 @@ function createCategoryMetricCard(options) {
     if (options.tooltip) card.title = options.tooltip;
 
     const header = document.createElement('div');
-    header.className = 'bg-slate-50 px-5 py-3 border-b border-slate-200 flex justify-between items-center';
+    header.className = `px-5 py-3 border-b flex justify-between items-center gap-2 ${options.isSelected ? 'bg-blue-50 border-blue-200' : 'bg-slate-50 border-slate-200'}`;
 
     const titleEl = document.createElement('h4');
     titleEl.className = 'font-bold text-slate-800 uppercase tracking-wide text-sm';
     titleEl.textContent = options.title;
     header.appendChild(titleEl);
 
+    const rightHeaderGroup = document.createElement('div');
+    rightHeaderGroup.className = 'flex items-center gap-1.5';
+
+    if (options.locked) {
+        const lockBadge = document.createElement('span');
+        lockBadge.className = 'bg-slate-200 text-slate-600 text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-wider';
+        lockBadge.textContent = 'Pilih Status Dahulu';
+        rightHeaderGroup.appendChild(lockBadge);
+    } else if (options.isSelected) {
+        const selectedBadge = document.createElement('span');
+        selectedBadge.className = 'bg-blue-600 text-white text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-wider';
+        selectedBadge.textContent = 'Dipilih';
+        rightHeaderGroup.appendChild(selectedBadge);
+    }
+
     const totalBadge = document.createElement('span');
     totalBadge.className = 'bg-white border border-slate-200 text-slate-700 text-xs font-bold px-2 py-1 rounded shadow-sm';
     totalBadge.textContent = formatNumber(options.total);
-    header.appendChild(totalBadge);
+    rightHeaderGroup.appendChild(totalBadge);
+    header.appendChild(rightHeaderGroup);
     card.appendChild(header);
 
     const body = document.createElement('div');
@@ -486,7 +779,7 @@ function createProgressRowNode(label, count, total, barColorClass, textColorClas
     return wrapper;
 }
 
-function renderSchoolView(schoolData) {
+function renderSchoolView(schoolData, preserveFilter = false) {
     const dropdown = document.getElementById('autocompleteDropdown');
     if (dropdown) dropdown.classList.add('hidden');
 
@@ -494,6 +787,10 @@ function renderSchoolView(schoolData) {
     if (searchInput) searchInput.value = schoolData.nama_sekolah || '';
 
     activeSchoolCode = schoolData.kod_sekolah;
+    activeSchoolData = schoolData;
+    if (!preserveFilter) {
+        schoolFilterState = { status: null, category: null };
+    }
 
     const smSchoolName = document.getElementById('sm_schoolName');
     if (smSchoolName) smSchoolName.textContent = schoolData.nama_sekolah || '';
@@ -514,7 +811,7 @@ function renderSchoolView(schoolData) {
     if (svDaerah) svDaerah.textContent = schoolData.daerah || 'TIADA MAKLUMAT DAERAH';
 
     const listContainer = document.getElementById('schoolUserListContainer');
-    if (listContainer) {
+    if (listContainer && !preserveFilter) {
         listContainer.textContent = '';
         listContainer.classList.add('hidden');
     }
@@ -525,6 +822,15 @@ function renderSchoolView(schoolData) {
     }
 
     buildMetricsUI(schoolData, 'schoolMetricsContainer');
+
+    if (preserveFilter && schoolFilterState.status) {
+        fetchAndRenderSchoolSpecificList(
+            schoolData.kod_sekolah,
+            schoolFilterState.status,
+            getStatusLabel(schoolFilterState.status),
+            schoolFilterState.category
+        );
+    }
 
     const overallView = document.getElementById('dashboardOverallView');
     const schoolView = document.getElementById('dashboardSchoolView');
@@ -548,11 +854,18 @@ function resetToOverallView() {
     if (overallView) overallView.classList.remove('hidden');
 
     activeSchoolCode = null;
+    activeSchoolData = null;
+    schoolFilterState = { status: null, category: null };
 }
 
-async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTitle) {
+async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTitle, categoryFilter = null) {
     const listContainer = document.getElementById('schoolUserListContainer');
     if (!listContainer) return;
+
+    const normalizedCategory = categoryFilter ? String(categoryFilter).toUpperCase().trim() : null;
+    const combinedLabelTitle = normalizedCategory
+        ? `${labelTitle} \u2022 ${getCategoryLabel(normalizedCategory)}`
+        : labelTitle;
 
     listContainer.classList.remove('hidden');
     listContainer.textContent = '';
@@ -566,7 +879,7 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
 
     const loadingText = document.createElement('p');
     loadingText.className = 'text-sm font-bold text-slate-600';
-    loadingText.textContent = `Menarik senarai ${labelTitle} dari pangkalan data...`;
+    loadingText.textContent = `Menarik senarai ${combinedLabelTitle} dari pangkalan data...`;
     loadingCard.appendChild(loadingText);
 
     listContainer.appendChild(loadingCard);
@@ -576,6 +889,10 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
         const response = await resolveSchoolExportUsers(kodSekolah);
 
         if (response && response.cancelled) {
+            schoolFilterState = { status: null, category: null };
+            if (activeSchoolData) {
+                buildMetricsUI(activeSchoolData, 'schoolMetricsContainer');
+            }
             listContainer.textContent = '';
             listContainer.classList.add('hidden');
             return;
@@ -593,10 +910,18 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
         const filtered = response.results.filter(u => {
             if (!u.status) return false;
             const stat = u.status.toUpperCase();
-            if (typeFilter === 'AKTIF') return stat === 'AKTIF';
-            if (typeFilter === 'BELUM LOGIN') return stat === 'BELUM LOGIN';
-            if (typeFilter === 'TIDAK AKTIF') return stat !== 'AKTIF' && stat !== 'BELUM LOGIN';
-            return false;
+            let statusMatch = false;
+            if (typeFilter === 'AKTIF') statusMatch = stat === 'AKTIF';
+            else if (typeFilter === 'BELUM LOGIN') statusMatch = stat === 'BELUM LOGIN';
+            else if (typeFilter === 'TIDAK AKTIF') statusMatch = stat !== 'AKTIF' && stat !== 'BELUM LOGIN';
+            if (!statusMatch) return false;
+
+            if (!normalizedCategory) return true;
+            const userCat = String(u.kategori || '').toUpperCase().trim();
+            if (normalizedCategory === 'MURID') return userCat === 'MURID' || userCat.includes('MURID');
+            if (normalizedCategory === 'GURU') return userCat === 'GURU' || userCat.includes('GURU');
+            if (normalizedCategory === 'SEKOLAH') return userCat === 'SEKOLAH' || userCat.includes('SEKOLAH');
+            return userCat === normalizedCategory;
         });
 
         window.currentFilteredSpecificList = filtered;
@@ -605,7 +930,7 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
         if (filtered.length === 0) {
             const emptyBox = document.createElement('div');
             emptyBox.className = 'p-6 bg-slate-50 text-slate-500 rounded-xl border border-slate-200 text-center font-semibold text-sm';
-            emptyBox.textContent = `Tiada rekod pengguna dijumpai untuk kategori: ${labelTitle}`;
+            emptyBox.textContent = `Tiada rekod pengguna dijumpai untuk saringan: ${combinedLabelTitle}`;
             listContainer.appendChild(emptyBox);
             return;
         }
@@ -627,13 +952,13 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
 
         const badgeCat = document.createElement('span');
         badgeCat.className = 'bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider';
-        badgeCat.textContent = labelTitle;
+        badgeCat.textContent = combinedLabelTitle;
         badgeRow.appendChild(badgeCat);
         titleDiv.appendChild(badgeRow);
 
         const subTitle = document.createElement('p');
         subTitle.className = 'text-xs font-semibold text-slate-500 mt-0.5';
-        subTitle.textContent = `Memaparkan ${filtered.length} rekod spesifik bagi kategori yang dipilih.`;
+        subTitle.textContent = `Memaparkan ${filtered.length} rekod spesifik bagi saringan yang dipilih.`;
         titleDiv.appendChild(subTitle);
         topBar.appendChild(titleDiv);
 
@@ -643,7 +968,7 @@ async function fetchAndRenderSchoolSpecificList(kodSekolah, typeFilter, labelTit
         const exportBtn = document.createElement('button');
         exportBtn.className = 'inline-flex items-center justify-center px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded uppercase shadow-sm hover:bg-slate-700 transition-colors';
         exportBtn.textContent = 'Eksport CSV';
-        exportBtn.addEventListener('click', () => exportSpecificUserListCSV(labelTitle, kodSekolah));
+        exportBtn.addEventListener('click', () => exportSpecificUserListCSV(combinedLabelTitle, kodSekolah));
         actionsDiv.appendChild(exportBtn);
         topBar.appendChild(actionsDiv);
         wrapper.appendChild(topBar);
@@ -791,11 +1116,14 @@ function exportSpecificUserListCSV(labelTitle, kodSekolah) {
 
 function applyLeaderboardFilter(type) {
     if (!window.globalData || !window.globalData.schools) return;
-    currentFilterType = type;
-    window.currentFilterType = type;
+    const parsedState = parseLeaderboardFilterState(type);
+    overallFilterState = parsedState;
+    const normalizedType = syncOverallFilterType();
+
+    refreshOverallMetricsView();
 
     const schoolsToRender = window.currentFilteredSchools || window.globalData.schools;
-    buildLeaderboardTable(schoolsToRender, type);
+    buildLeaderboardTable(schoolsToRender, normalizedType);
 
     const container = document.getElementById('leaderboardContainer');
     if (container) {
@@ -809,27 +1137,52 @@ function buildLeaderboardTable(schools, filterType) {
     if (!container) return;
 
     container.textContent = '';
+    const meta = resolveLeaderboardFilterMeta(filterType);
     let filteredSchools = [];
 
     schools.forEach(s => {
         let total = 0, metricCount = 0;
 
-        if (filterType === 'murid') {
+        if (meta.category === 'murid') {
             total = s.murid_keseluruhan || 0;
-            metricCount = (s.murid_aktif || 0) + (s.murid_tidak_aktif || 0);
-        } else if (filterType === 'guru') {
+            if (meta.status === 'aktif') {
+                metricCount = s.murid_aktif || 0;
+            } else if (meta.status === 'tidak_aktif') {
+                metricCount = s.murid_tidak_aktif || 0;
+            } else if (meta.status === 'belum_login') {
+                metricCount = s.murid_belum_login || 0;
+            } else {
+                metricCount = (s.murid_aktif || 0) + (s.murid_tidak_aktif || 0);
+            }
+        } else if (meta.category === 'guru') {
             total = s.guru_keseluruhan || 0;
-            metricCount = (s.guru_aktif || 0) + (s.guru_tidak_aktif || 0);
-        } else if (filterType === 'sekolah') {
+            if (meta.status === 'aktif') {
+                metricCount = s.guru_aktif || 0;
+            } else if (meta.status === 'tidak_aktif') {
+                metricCount = s.guru_tidak_aktif || 0;
+            } else if (meta.status === 'belum_login') {
+                metricCount = s.guru_belum_login || 0;
+            } else {
+                metricCount = (s.guru_aktif || 0) + (s.guru_tidak_aktif || 0);
+            }
+        } else if (meta.category === 'sekolah') {
             total = s.sekolah_keseluruhan || 0;
-            metricCount = (s.sekolah_aktif || 0) + (s.sekolah_tidak_aktif || 0);
-        } else if (filterType === 'aktif') {
+            if (meta.status === 'aktif') {
+                metricCount = s.sekolah_aktif || 0;
+            } else if (meta.status === 'tidak_aktif') {
+                metricCount = s.sekolah_tidak_aktif || 0;
+            } else if (meta.status === 'belum_login') {
+                metricCount = s.sekolah_belum_login || 0;
+            } else {
+                metricCount = (s.sekolah_aktif || 0) + (s.sekolah_tidak_aktif || 0);
+            }
+        } else if (meta.status === 'aktif') {
             total = s.jumlah_akaun || 0;
             metricCount = s.jumlah_aktif || 0;
-        } else if (filterType === 'tidak_aktif') {
+        } else if (meta.status === 'tidak_aktif') {
             total = s.jumlah_akaun || 0;
             metricCount = s.jumlah_tidak_aktif || 0;
-        } else if (filterType === 'belum_login') {
+        } else if (meta.status === 'belum_login') {
             total = s.jumlah_akaun || 0;
             metricCount = s.jumlah_belum_login || 0;
         } else {
@@ -844,26 +1197,6 @@ function buildLeaderboardTable(schools, filterType) {
     });
 
     currentLeaderboardData = filteredSchools.sort((a, b) => b.percentage - a.percentage);
-
-    const filterNames = {
-        'keseluruhan': 'Keseluruhan Akaun',
-        'murid': 'Murid Sahaja',
-        'guru': 'Guru Sahaja',
-        'sekolah': 'Sekolah Sahaja',
-        'aktif': 'Aktif Log Masuk',
-        'tidak_aktif': 'Tidak Aktif (>90 Hari)',
-        'belum_login': 'Belum Pernah Login'
-    };
-
-    const columnNames = {
-        'keseluruhan': 'Pernah Login',
-        'murid': 'Pernah Login',
-        'guru': 'Pernah Login',
-        'sekolah': 'Pernah Login',
-        'aktif': 'Aktif Login',
-        'tidak_aktif': 'Tidak Aktif',
-        'belum_login': 'Belum Login'
-    };
 
     const wrapper = document.createElement('div');
     wrapper.className = 'bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all duration-300';
@@ -882,7 +1215,7 @@ function buildLeaderboardTable(schools, filterType) {
 
     const catBadge = document.createElement('span');
     catBadge.className = 'bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider';
-    catBadge.textContent = filterNames[filterType] || 'Keseluruhan';
+    catBadge.textContent = meta.badgeTitle;
     titleRow.appendChild(catBadge);
     titleGroup.appendChild(titleRow);
     topBar.appendChild(titleGroup);
@@ -934,7 +1267,7 @@ function buildLeaderboardTable(schools, filterType) {
     thead.className = 'bg-slate-100 sticky top-0 z-10 shadow-sm backdrop-blur-sm bg-opacity-95';
     const headerTr = document.createElement('tr');
 
-    const tableCols = ['Ked.', 'Entiti Sekolah', 'Jumlah ID Terlibat', columnNames[filterType] || 'Pernah Login', 'Peratusan'];
+    const tableCols = ['Ked.', 'Entiti Sekolah', 'Jumlah ID Terlibat', meta.columnName, 'Peratusan'];
     tableCols.forEach((col, cIdx) => {
         const th = document.createElement('th');
         th.className = `px-6 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 ${cIdx === 4 ? 'text-right' : ''}`;
@@ -1040,24 +1373,15 @@ function exportTableToTelegram() {
         return;
     }
 
-    const filterNamesMap = {
-        'keseluruhan': 'Keseluruhan Akaun',
-        'murid': 'Murid Sahaja',
-        'guru': 'Guru Sahaja',
-        'sekolah': 'Sekolah Sahaja',
-        'aktif': 'Aktif Log Masuk',
-        'tidak_aktif': 'Tidak Aktif (>90 Hari)',
-        'belum_login': 'Belum Pernah Login'
-    };
-
-    const filterName = filterNamesMap[currentFilterType] || 'Keseluruhan';
+    const meta = resolveLeaderboardFilterMeta(currentFilterType);
+    const filterName = meta.badgeTitle;
 
     let deskripsiKategori = "";
-    if (currentFilterType === 'aktif') {
+    if (meta.status === 'aktif') {
         deskripsiKategori = "__Penerangan: AKTIF LOG MASUK adalah akaun DELIMa yang ada aktiviti log keluar dan masuk di GMAIL melalui Portal DELIMa 3.0, kurang 90 hari.__\n\n";
-    } else if (currentFilterType === 'tidak_aktif') {
+    } else if (meta.status === 'tidak_aktif') {
         deskripsiKategori = "__Penerangan: TIDAK AKTIF (>90 HARI) adalah akaun DELIMa yang tiada aktiviti log keluar dan masuk di GMAIL melalui Portal DELIMa 3.0, melebihi 90 hari.__\n\n";
-    } else if (currentFilterType === 'belum_login') {
+    } else if (meta.status === 'belum_login') {
         deskripsiKategori = "__Penerangan: BELUM PERNAH LOGIN adalah akaun DELIMa yang BELUM login ke GMAIL melalui Portal DELIMa 3.0.__\n\n";
     }
 
@@ -1148,27 +1472,9 @@ function exportTableToCSV() {
         return;
     }
 
-    const filterNamesMap = {
-        'keseluruhan': 'Keseluruhan',
-        'murid': 'Murid',
-        'guru': 'Guru',
-        'sekolah': 'Sekolah',
-        'aktif': 'Aktif_Log_Masuk',
-        'tidak_aktif': 'Tidak_Aktif',
-        'belum_login': 'Belum_Login'
-    };
+    const meta = resolveLeaderboardFilterMeta(currentFilterType);
 
-    const columnNames = {
-        'keseluruhan': 'Pernah Login',
-        'murid': 'Pernah Login',
-        'guru': 'Pernah Login',
-        'sekolah': 'Pernah Login',
-        'aktif': 'Aktif Login',
-        'tidak_aktif': 'Tidak Aktif',
-        'belum_login': 'Belum Login'
-    };
-
-    let csvContent = `Kedudukan,Daerah,Nama Sekolah,Kod Sekolah,Jenis Sekolah,Jumlah ID,${columnNames[currentFilterType] || 'Pernah Login'},Peratusan (%)\n`;
+    let csvContent = `Kedudukan,Daerah,Nama Sekolah,Kod Sekolah,Jenis Sekolah,Jumlah ID,${meta.columnName},Peratusan (%)\n`;
 
     currentLeaderboardData.forEach((s, index) => {
         const cleanName = `"${(s.nama_sekolah || '').replace(/"/g, '""')}"`;
@@ -1192,7 +1498,7 @@ function exportTableToCSV() {
     const dateStr = new Date().toISOString().split('T')[0];
 
     link.setAttribute("href", url);
-    link.setAttribute("download", `Prestasi_DELIMa_${filterNamesMap[currentFilterType] || 'Keseluruhan'}_${dateStr}.csv`);
+    link.setAttribute("download", `Prestasi_DELIMa_${meta.fileSlug}_${dateStr}.csv`);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
@@ -1300,7 +1606,7 @@ window.addEventListener('delima:school-updated', (event) => {
     }
 
     if (activeSchoolCode && detail.school && activeSchoolCode === detail.school.kod_sekolah) {
-        renderSchoolView(detail.school);
+        renderSchoolView(detail.school, true);
     }
 
     const daerahSelect = document.getElementById('filterDaerah');
@@ -1364,7 +1670,7 @@ window.addEventListener('delima:dashboard-revalidated', (event) => {
     if (activeSchoolCode) {
         const updatedSchool = allSchools.find((s) => s.kod_sekolah === activeSchoolCode);
         if (updatedSchool) {
-            renderSchoolView(updatedSchool);
+            renderSchoolView(updatedSchool, true);
         }
         return;
     }

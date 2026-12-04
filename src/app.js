@@ -186,10 +186,9 @@ function applyDaerahFilter(selectedDaerah) {
     }
 
     const activeFilter = (typeof window.currentFilterType !== 'undefined') ? window.currentFilterType : 'keseluruhan';
-
-    setTimeout(() => {
+    if (activeFilter && activeFilter !== 'keseluruhan') {
         applyLeaderboardFilter(activeFilter);
-    }, 50);
+    }
 }
 
 /**
