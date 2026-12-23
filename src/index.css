@@ -1,0 +1,259 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --color-brand-blue: #2563eb;
+  --color-brand-indigo: #4f46e5;
+  --color-brand-slate: #1e293b;
+  --animate-fade-in: fadeIn 0.4s ease-out;
+  --animate-toast-in: toastIn 0.25s ease-out;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --surface-canvas: #f8fafc;
+    --surface-card: #ffffff;
+    --surface-muted: #f1f5f9;
+    --surface-header: rgba(255, 255, 255, 0.9);
+    --border-subtle: rgba(226, 232, 240, 0.9);
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-muted: #64748b;
+    --scrollbar-track: #f1f5f9;
+    --scrollbar-thumb: #cbd5e1;
+    --scrollbar-thumb-hover: #94a3b8;
+    --spinner-track: rgba(15, 23, 42, 0.12);
+    --progress-track: #f1f5f9;
+    --focus-ring: #2563eb;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --surface-canvas: #0f172a;
+    --surface-card: #1e293b;
+    --surface-muted: #0b1220;
+    --surface-header: rgba(15, 23, 42, 0.88);
+    --border-subtle: rgba(51, 65, 85, 0.9);
+    --text-primary: #f1f5f9;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --scrollbar-track: #0f172a;
+    --scrollbar-thumb: #475569;
+    --scrollbar-thumb-hover: #64748b;
+    --spinner-track: rgba(241, 245, 249, 0.18);
+    --progress-track: #334155;
+    --focus-ring: #60a5fa;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
+}
+
+@layer components {
+  .glass-header {
+    background: var(--surface-header);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .scroll-offset {
+    scroll-margin-top: 6rem;
+  }
+
+  .spinner {
+    width: 48px;
+    height: 48px;
+    border-radius: 9999px;
+    border: 4px solid var(--spinner-track);
+    border-left-color: #2563eb;
+    animation: spin 1s linear infinite;
+  }
+
+  .spinner-md {
+    width: 32px;
+    height: 32px;
+    border-width: 3px;
+  }
+
+  .spinner-sm {
+    width: 16px;
+    height: 16px;
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.3);
+    border-top-color: #ffffff;
+    border-left-color: #ffffff;
+  }
+
+  .spinner-indigo {
+    border-left-color: #4f46e5;
+  }
+
+  .metric-progress {
+    display: block;
+    width: 100%;
+    height: 0.5rem;
+    border: 0;
+    border-radius: 9999px;
+    overflow: hidden;
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: var(--progress-track);
+  }
+
+  .metric-progress::-webkit-progress-bar {
+    background-color: var(--progress-track);
+    border-radius: 9999px;
+  }
+
+  .metric-progress::-webkit-progress-value {
+    border-radius: 9999px;
+    transition: width 0.5s ease-out;
+  }
+
+  .metric-progress::-moz-progress-bar {
+    border-radius: 9999px;
+    transition: width 0.5s ease-out;
+  }
+
+  .metric-progress-emerald::-webkit-progress-value {
+    background-color: #10b981;
+  }
+
+  .metric-progress-emerald::-moz-progress-bar {
+    background-color: #10b981;
+  }
+
+  .metric-progress-rose::-webkit-progress-value {
+    background-color: #f43f5e;
+  }
+
+  .metric-progress-rose::-moz-progress-bar {
+    background-color: #f43f5e;
+  }
+
+  .metric-progress-amber::-webkit-progress-value {
+    background-color: #f59e0b;
+  }
+
+  .metric-progress-amber::-moz-progress-bar {
+    background-color: #f59e0b;
+  }
+
+  .app-dialog {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    max-width: calc(100vw - 2rem);
+    max-height: 90dvh;
+    overflow: visible;
+  }
+
+  .app-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    animation: fadeIn 0.2s ease-out;
+  }
+
+  .app-dialog::backdrop {
+    background-color: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  .skeleton-shimmer {
+    background-color: var(--surface-muted);
+    animation: pulseSoft 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toastIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulseSoft {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
