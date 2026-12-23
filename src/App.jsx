@@ -75,12 +75,6 @@ function getInitialTheme() {
     }
   } catch {
   }
-  if (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches
-  ) {
-    return 'dark';
-  }
   return 'light';
 }
 
@@ -175,6 +169,10 @@ export function App() {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', isDark ? '#0f172a' : '#2563eb');
+    }
+    const metaColorScheme = document.querySelector('meta[name="color-scheme"]');
+    if (metaColorScheme) {
+      metaColorScheme.setAttribute('content', isDark ? 'dark' : 'light');
     }
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
